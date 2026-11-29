@@ -1,0 +1,20 @@
+[package]
+name = "data-watch-daemon"
+description = "Background service that records per-app, per-network data usage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+simplelog.workspace = true
+dw-core = { workspace = true, features = ["store"] }
+dw-ipc.workspace = true
+dw-collector.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

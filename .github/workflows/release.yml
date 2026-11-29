@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libdbus-1-dev
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p data-watch -p data-watch-daemon
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          New-Item -ItemType Directory -Force target/release | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/*.exe target/release/
+          choco install innosetup -y --no-progress
+          iscc /DAppVersion=$v packaging/windows.iss
+      - name: Package (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          name="DataWatch-${GITHUB_REF_NAME#v}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp target/${{ matrix.target }}/release/data-watch target/${{ matrix.target }}/release/data-watch-daemon "dist/$name/"
+          cp packaging/install.sh packaging/data-watch.desktop packaging/icon.png LICENSE README.md "dist/$name/"
+          chmod +x "dist/$name/install.sh"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            dist/*.tar.gz

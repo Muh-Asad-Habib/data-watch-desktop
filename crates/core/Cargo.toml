@@ -1,0 +1,15 @@
+[package]
+name = "dw-core"
+description = "Data model, storage and queries for Data Watch Desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+rusqlite = { workspace = true, optional = true }
+
+[features]
+default = ["store"]
+store = ["dep:rusqlite"]

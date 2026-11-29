@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Data Watch
+Comment=Per-app, per-network data usage
+Exec=data-watch
+Icon=data-watch
+Categories=Network;Monitor;
+Terminal=false
