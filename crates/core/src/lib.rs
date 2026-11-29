@@ -8,6 +8,18 @@ pub use model::*;
 #[cfg(feature = "store")]
 pub use store::{Store, UsageKey};
 
+/// Usage recorded by the operating system itself, for importing history from
+/// before the daemon was installed.
+#[derive(Debug, Clone)]
+pub struct HistRow {
+    /// Start of the period (unix seconds); the period is at most one local day.
+    pub hour: i64,
+    pub app: AppId,
+    pub network: NetworkInfo,
+    pub rx: u64,
+    pub tx: u64,
+}
+
 /// Usage history is kept for this many days, same as the Android app.
 pub const RETENTION_DAYS: i64 = 90;
 

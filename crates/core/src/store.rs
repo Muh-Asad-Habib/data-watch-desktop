@@ -27,12 +27,18 @@ impl Store {
     }
 
     fn init(conn: Connection) -> Result<Self> {
+        // The daemon and the one-off history import may write at the same time.
+        conn.busy_timeout(std::time::Duration::from_secs(10))?;
         // Small page cache keeps the daemon's memory footprint low.
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
              PRAGMA cache_size=-512;
              PRAGMA foreign_keys=OFF;
+             CREATE TABLE IF NOT EXISTS meta(
+                 k TEXT PRIMARY KEY,
+                 v INTEGER NOT NULL
+             ) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS apps(
                  key TEXT PRIMARY KEY,
                  name TEXT NOT NULL
@@ -58,7 +64,51 @@ impl Store {
              CREATE INDEX IF NOT EXISTS usage_app ON usage(app, hour);
              PRAGMA user_version=1;",
         )?;
+        // Databases from before the meta table: live data starts at the oldest row.
+        conn.execute(
+            "INSERT OR IGNORE INTO meta(k, v) SELECT 'first_live', hour FROM usage ORDER BY hour LIMIT 1",
+            [],
+        )?;
         Ok(Store { conn })
+    }
+
+    pub fn meta(&self, key: &str) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT v FROM meta WHERE k=?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Imports usage the OS recorded before this app started counting. Only periods
+    /// before the first live hour are kept so nothing is counted twice, and existing
+    /// imported rows are overwritten so running it again is harmless.
+    pub fn import_history(&mut self, rows: &[crate::HistRow], now: i64) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        tx.execute("INSERT OR IGNORE INTO meta(k, v) VALUES('first_live', ?1)", [crate::hour_of(now)])?;
+        let cutoff: i64 = tx.query_row("SELECT v FROM meta WHERE k='first_live'", [], |r| r.get(0))?;
+        let mut merged: HashMap<UsageKey, (u64, u64)> = HashMap::new();
+        {
+            let mut app_stmt = tx.prepare_cached("INSERT OR IGNORE INTO apps(key, name) VALUES(?1, ?2)")?;
+            let mut net_stmt = tx.prepare_cached(
+                "INSERT INTO networks(id, kind, name, last_seen) VALUES(?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET last_seen=MAX(last_seen, excluded.last_seen)",
+            )?;
+            for r in rows.iter().filter(|r| r.hour < cutoff) {
+                let hour = crate::hour_of(r.hour);
+                app_stmt.execute(params![r.app.key, r.app.name])?;
+                net_stmt.execute(params![r.network.id, r.network.kind.as_str(), r.network.name, hour])?;
+                let e = merged.entry((hour, r.app.key.clone(), r.network.id.clone())).or_default();
+                e.0 += r.rx;
+                e.1 += r.tx;
+            }
+            let mut usage_stmt = tx.prepare_cached(
+                "INSERT INTO usage(hour, app, network, rx, tx) VALUES(?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(hour, app, network) DO UPDATE SET rx=excluded.rx, tx=excluded.tx",
+            )?;
+            for ((hour, app, net), (rx, txb)) in &merged {
+                usage_stmt.execute(params![hour, app, net, *rx as i64, *txb as i64])?;
+            }
+        }
+        tx.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('os_import', ?1)", [now])?;
+        tx.commit()?;
+        Ok(merged.len())
     }
 
     /// Writes a batch of increments together with the apps and networks they reference.
@@ -69,6 +119,9 @@ impl Store {
         deltas: &HashMap<UsageKey, Delta>,
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
+        if let Some(first) = deltas.keys().map(|k| k.0).min() {
+            tx.execute("INSERT OR IGNORE INTO meta(k, v) VALUES('first_live', ?1)", [first])?;
+        }
         {
             let mut app_stmt = tx.prepare_cached(
                 "INSERT INTO apps(key, name) VALUES(?1, ?2)
@@ -260,6 +313,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::HistRow;
 
     fn delta(rx: u64, tx: u64, tx_bg: u64) -> Delta {
         Delta { bytes: Bytes { rx, tx }, background: Bytes { rx: 0, tx: tx_bg } }
@@ -302,6 +356,27 @@ mod tests {
 
         assert_eq!(s.prune(h + 91 * 86_400).unwrap(), 3);
         assert!(s.apps(r, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn imports_only_before_live_data() {
+        let mut s = Store::open_in_memory().unwrap();
+        let home = NetworkInfo::wifi(Some("Home"));
+        let app = AppId { key: "c:/a.exe".into(), name: "A".into() };
+        let live = 1_700_000_000 / 3600 * 3600;
+        let mut d = HashMap::new();
+        d.insert((live, app.key.clone(), home.id.clone()), delta(7, 3, 0));
+        s.record(&[app.clone()], &[(home.clone(), live)], &d).unwrap();
+        assert_eq!(s.meta("first_live").unwrap(), Some(live));
+
+        let row = |hour, rx| HistRow { hour, app: app.clone(), network: home.clone(), rx, tx: 1 };
+        let rows = [row(live - 86_400, 100), row(live - 86_400 + 60, 5), row(live, 999)];
+        assert_eq!(s.import_history(&rows, live + 10).unwrap(), 1);
+        // Running it again must not double the totals.
+        s.import_history(&rows, live + 20).unwrap();
+        let all = Range { start: 0, end: live + 3600 };
+        assert_eq!(s.summary(all, 3600, 0, 5).unwrap().total, Bytes { rx: 112, tx: 5 });
+        assert_eq!(s.meta("os_import").unwrap(), Some(live + 20));
     }
 
     #[test]

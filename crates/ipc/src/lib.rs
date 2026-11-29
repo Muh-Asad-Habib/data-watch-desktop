@@ -19,8 +19,10 @@ pub const UI_LOCK_PORT: u16 = 47614;
 /// Requests larger than this are rejected by the daemon.
 pub const MAX_LINE: usize = 16 * 1024;
 
+/// `DW_DAEMON_PORT` points the UI at another local server (demo data for screenshots).
 pub fn daemon_addr() -> SocketAddr {
-    SocketAddr::from(([127, 0, 0, 1], DAEMON_PORT))
+    let port = std::env::var("DW_DAEMON_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DAEMON_PORT);
+    SocketAddr::from(([127, 0, 0, 1], port))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

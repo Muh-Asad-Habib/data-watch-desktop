@@ -7,26 +7,45 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// 0 = English, 1 = Bahasa Indonesia; `None` follows the system locale.
+    /// Index into `i18n::LANGS`; `None` follows the system locale.
     pub lang: Option<i32>,
     pub autostart: bool,
     /// The desktop widget is opt-in: shown only after the user turns it on.
     pub show_widget: bool,
     pub widget_pos: Option<(i32, i32)>,
+    /// 0 = follow the system, 1 = light, 2 = dark.
+    pub theme: i32,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { lang: None, autostart: true, show_widget: false, widget_pos: None }
+        Config { lang: None, autostart: true, show_widget: false, widget_pos: None, theme: 0 }
     }
 }
 
 impl Config {
     pub fn lang(&self) -> i32 {
-        self.lang.unwrap_or_else(|| {
-            let loc = sys_locale::get_locale().unwrap_or_default().to_ascii_lowercase();
-            i32::from(loc.starts_with("id") || loc.starts_with("in"))
-        })
+        self.lang
+            .filter(|l| (0..crate::i18n::LANGS.len() as i32).contains(l))
+            .unwrap_or_else(|| crate::i18n::from_locale(&sys_locale::get_locale().unwrap_or_default()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn old_config_files_still_load() {
+        let c: Config = serde_json::from_str(r#"{"lang":1,"autostart":false,"show_widget":true}"#).unwrap();
+        assert_eq!((c.lang(), c.theme, c.show_widget), (1, 0, true));
+    }
+
+    #[test]
+    fn defaults() {
+        let c = Config::default();
+        assert_eq!(c.theme, 0);
+        assert!(!c.show_widget);
     }
 }
 

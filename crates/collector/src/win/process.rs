@@ -44,7 +44,7 @@ fn image_path(pid: u32) -> Option<String> {
 }
 
 /// Reads the "FileDescription" version resource, e.g. "Google Chrome".
-fn file_description(path: &str) -> Option<String> {
+pub(super) fn file_description(path: &str) -> Option<String> {
     unsafe {
         let wpath = HSTRING::from(path);
         let size = GetFileVersionInfoSizeW(&wpath, None);

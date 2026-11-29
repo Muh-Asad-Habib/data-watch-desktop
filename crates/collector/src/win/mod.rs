@@ -1,5 +1,6 @@
 //! Windows backend: ETW kernel network events attributed per PID and per local address.
 
+mod history;
 mod net;
 mod process;
 
@@ -18,6 +19,7 @@ use ferrisetw::EventRecord;
 
 use crate::{FlowDelta, FlowSource, Iface};
 
+pub use history::os_history;
 pub use net::interfaces;
 pub use process::app_for_pid;
 

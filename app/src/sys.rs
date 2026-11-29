@@ -90,6 +90,101 @@ mod imp {
         }
     }
 
+    pub fn system_dark() -> Option<bool> {
+        use windows::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_DWORD};
+        let mut v = 1u32;
+        let mut size = 4u32;
+        unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+                w!("AppsUseLightTheme"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(std::ptr::from_mut(&mut v).cast()),
+                Some(&mut size),
+            )
+            .ok()
+            .ok()?;
+        }
+        Some(v == 0)
+    }
+
+    /// The executable's own icon as RGBA (`key` is the lower-cased exe path).
+    pub fn app_icon(key: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
+        use windows::Win32::Graphics::Gdi::DeleteObject;
+        use windows::Win32::UI::Shell::SHDefExtractIconW;
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+        if !key.ends_with(".exe") {
+            return None;
+        }
+        unsafe {
+            let mut icon = HICON::default();
+            SHDefExtractIconW(&HSTRING::from(key), 0, 0, Some(&mut icon), None, size).ok().ok()?;
+            if icon.is_invalid() {
+                return None;
+            }
+            let mut info = ICONINFO::default();
+            let mut out = None;
+            if GetIconInfo(icon, &mut info).is_ok() {
+                if !info.hbmColor.is_invalid() {
+                    out = dib(info.hbmColor).map(|(w, h, mut px)| {
+                        for p in px.chunks_exact_mut(4) {
+                            p.swap(0, 2);
+                        }
+                        // Old icons carry no alpha channel; take transparency from the mask.
+                        if px.chunks_exact(4).all(|p| p[3] == 0) {
+                            let mask = dib(info.hbmMask).filter(|m| m.0 == w && m.1 == h).map(|m| m.2);
+                            for (i, p) in px.chunks_exact_mut(4).enumerate() {
+                                p[3] = match &mask {
+                                    Some(m) if m[i * 4] != 0 => 0,
+                                    _ => 255,
+                                };
+                            }
+                        }
+                        (w, h, px)
+                    });
+                    let _ = DeleteObject(info.hbmColor.into());
+                }
+                if !info.hbmMask.is_invalid() {
+                    let _ = DeleteObject(info.hbmMask.into());
+                }
+            }
+            let _ = DestroyIcon(icon);
+            out
+        }
+    }
+
+    /// Top-down 32-bit BGRA pixels of a bitmap.
+    unsafe fn dib(bmp: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+        use windows::Win32::Graphics::Gdi::*;
+        let mut bm = BITMAP::default();
+        if GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some(std::ptr::from_mut(&mut bm).cast())) == 0 {
+            return None;
+        }
+        let (w, h) = (bm.bmWidth, bm.bmHeight);
+        if w <= 0 || h <= 0 || w > 256 || h > 256 {
+            return None;
+        }
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        let dc = GetDC(None);
+        let n = GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr().cast()), &mut bi, DIB_RGB_COLORS);
+        ReleaseDC(None, dc);
+        (n != 0).then_some((w as u32, h as u32, px))
+    }
+
     pub fn pin(w: &winit::window::Window) {
         use winit::platform::windows::WindowExtWindows;
         w.set_skip_taskbar(true);
@@ -181,6 +276,31 @@ mod imp {
     pub fn pin(w: &winit::window::Window) {
         w.set_window_level(winit::window::WindowLevel::AlwaysOnBottom);
     }
+
+    /// Icons are only extracted on Windows; other systems use letter avatars.
+    pub fn app_icon(_key: &str, _size: u32) -> Option<(u32, u32, Vec<u8>)> {
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn system_dark() -> Option<bool> {
+        // Prints "Dark" in dark mode and fails (no key) in light mode.
+        Some(out("defaults", &["read", "-g", "AppleInterfaceStyle"]).is_some_and(|s| s.trim() == "Dark"))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn system_dark() -> Option<bool> {
+        let get = |k: &str| out("gsettings", &["get", "org.gnome.desktop.interface", k]);
+        if let Some(s) = get("color-scheme") {
+            if s.contains("dark") {
+                return Some(true);
+            }
+        }
+        get("gtk-theme").map(|s| s.to_ascii_lowercase().contains("dark"))
+    }
 }
 
-pub use imp::{foreground_pid, pin, set_autostart};
+pub use imp::{app_icon, foreground_pid, pin, set_autostart, system_dark};
+
+/// How often (in 2 s ticks) the system theme is re-read; elsewhere it spawns a process.
+pub const THEME_POLL_TICKS: u64 = if cfg!(windows) { 1 } else { 15 };

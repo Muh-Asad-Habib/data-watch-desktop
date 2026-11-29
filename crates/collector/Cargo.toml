@@ -9,10 +9,17 @@ license.workspace = true
 anyhow.workspace = true
 log.workspace = true
 dw-core.workspace = true
+chrono.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 ferrisetw = "1.2"
 windows = { version = "0.62", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Networking_Connectivity",
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",

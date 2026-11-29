@@ -19,6 +19,10 @@ export struct AppRow {
     total: string,
     detail: string,
     frac: float,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: color,
 }
 
 export struct NetRow {
@@ -26,82 +30,103 @@ export struct NetRow {
     kind: string,
     color: color,
     name: string,
+    amount: string,
     total: string,
     seen: string,
     frac: float,
     current: bool,
 }
 
-/// UI strings; `lang` 0 = English, 1 = Bahasa Indonesia.
+/// UI strings, filled from Rust (`i18n.rs`).
 export global L {
-    in-out property <int> lang: 0;
-    out property <string> overview: lang == 1 ? "Ringkasan" : "Overview";
-    out property <string> apps: lang == 1 ? "Aplikasi" : "Apps";
-    out property <string> networks: lang == 1 ? "Jaringan" : "Networks";
-    out property <string> settings: lang == 1 ? "Pengaturan" : "Settings";
-    out property <string> today: lang == 1 ? "Hari ini" : "Today";
-    out property <string> per-day: lang == 1 ? "Per hari" : "Per day";
-    out property <string> last7: lang == 1 ? "7 hari terakhir" : "Last 7 days";
-    out property <string> last30: lang == 1 ? "30 hari terakhir" : "Last 30 days";
-    out property <string> last90: lang == 1 ? "90 hari terakhir" : "Last 90 days";
-    out property <string> pick-hint: lang == 1 ? "Klik batang untuk melihat rincian hari itu" : "Click a bar to see that day";
-    out property <string> peak: lang == 1 ? "Puncak" : "Peak";
-    out property <string> close: lang == 1 ? "Tutup" : "Close";
-    out property <string> month: lang == 1 ? "Bulan ini" : "This month";
-    out property <string> total: lang == 1 ? "Total pemakaian" : "Total usage";
-    out property <string> download: lang == 1 ? "Unduh" : "Download";
-    out property <string> upload: lang == 1 ? "Unggah" : "Upload";
-    out property <string> now: lang == 1 ? "Sekarang" : "Now";
-    out property <string> by-type: lang == 1 ? "Per jenis jaringan" : "By network type";
-    out property <string> top-apps: lang == 1 ? "Aplikasi teratas" : "Top apps";
-    out property <string> all-nets: lang == 1 ? "Semua jaringan" : "All networks";
-    out property <string> no-data: lang == 1 ? "Belum ada data" : "No data yet";
-    out property <string> offline: lang == 1
-        ? "Layanan Data Watch tidak berjalan. Jalankan installer lagi atau: data-watch-daemon install (sebagai admin/root)."
-        : "The Data Watch service is not running. Re-run the installer or: data-watch-daemon install (as admin/root).";
-    out property <string> not-collecting: lang == 1 ? "Layanan tidak bisa merekam trafik: " : "The service cannot capture traffic: ";
-    out property <string> not-connected: lang == 1 ? "Tidak terhubung" : "Not connected";
-    out property <string> language: lang == 1 ? "Bahasa" : "Language";
-    out property <string> autostart: lang == 1 ? "Jalankan saat login" : "Start at login";
-    out property <string> widget: lang == 1 ? "Widget desktop" : "Desktop widget";
-    out property <string> widget-hint: lang == 1
-        ? "Meter kecil di desktop, hanya tampil jika diaktifkan. Seret untuk memindah, klik dua kali untuk membuka, tombol X untuk menutup."
-        : "Small meter on the desktop, shown only when enabled. Drag to move, double-click to open, X to close.";
-    out property <string> rename: lang == 1 ? "Ganti nama" : "Rename";
-    out property <string> cancel: lang == 1 ? "Batal" : "Cancel";
-    out property <string> rename-hint: lang == 1 ? "Nama baru, Enter untuk simpan (kosong = asli)" : "New name, Enter to save (empty = original)";
-    out property <string> last-seen: lang == 1 ? "Terakhir" : "Last seen";
-    out property <string> connected: lang == 1 ? "Terhubung" : "Connected";
-    out property <string> open: lang == 1 ? "Buka Data Watch" : "Open Data Watch";
-    out property <string> show-widget: lang == 1 ? "Tampilkan widget" : "Show widget";
-    out property <string> hide-widget: lang == 1 ? "Sembunyikan widget" : "Hide widget";
-    out property <string> quit: lang == 1 ? "Keluar" : "Quit";
-    out property <string> usage: lang == 1 ? "Pemakaian" : "Usage";
-    out property <string> service: lang == 1 ? "Layanan" : "Service";
-    out property <string> about: lang == 1 ? "Tentang" : "About";
-    out property <string> apps-hint: lang == 1
-        ? "Latar = data yang dipakai saat aplikasi tidak sedang aktif di depan."
-        : "Bg = data used while the app was not the focused window.";
+    in property <string> overview: "Overview";
+    in property <string> apps: "Apps";
+    in property <string> networks: "Networks";
+    in property <string> settings: "Settings";
+    in property <string> today: "Today";
+    in property <string> per-day: "Per day";
+    in property <string> last7: "Last 7 days";
+    in property <string> last30: "Last 30 days";
+    in property <string> last90: "Last 90 days";
+    in property <string> pick-hint;
+    in property <string> peak: "Peak";
+    in property <string> month: "This month";
+    in property <string> total: "Total usage";
+    in property <string> download: "Download";
+    in property <string> upload: "Upload";
+    in property <string> now: "Now";
+    in property <string> by-type;
+    in property <string> top-apps;
+    in property <string> top-nets;
+    in property <string> all-nets: "All networks";
+    in property <string> no-data;
+    in property <string> offline;
+    in property <string> not-collecting;
+    in property <string> not-connected;
+    in property <string> general;
+    in property <string> appearance;
+    in property <string> language;
+    in property <string> theme;
+    in property <string> theme-system;
+    in property <string> theme-light;
+    in property <string> theme-dark;
+    in property <string> autostart;
+    in property <string> widget;
+    in property <string> widget-hint;
+    in property <string> rename;
+    in property <string> cancel;
+    in property <string> rename-hint;
+    in property <string> last-seen;
+    in property <string> connected;
+    in property <string> open: "Open Data Watch";
+    in property <string> show-widget: "Show widget";
+    in property <string> hide-widget: "Hide widget";
+    in property <string> quit: "Quit";
+    in property <string> usage;
+    in property <string> service;
+    in property <string> about;
+    in property <string> apps-hint;
+    in property <string> show-all: "Show all";
+    in property <string> show-less: "Show less";
 }
 
-global Theme {
-    out property <color> accent: #3478F6;
-    out property <color> accent-soft: #3478F622;
-    out property <color> down: #3478F6;
-    out property <color> up: #10B981;
+/// Colour tokens (slate palette, brand blue accent); `dark` is set per window.
+export global Theme {
+    in-out property <bool> dark;
+    out property <color> bg: dark ? #0B1220 : #F1F5F9;
+    out property <color> sidebar: dark ? #0F172A : #FFFFFF;
+    out property <color> card: dark ? #131C2E : #FFFFFF;
+    out property <color> border: dark ? #24304A : #E2E8F0;
+    out property <color> fg: dark ? #E2E8F0 : #0F172A;
+    out property <color> muted: dark ? #94A3B8 : #64748B;
+    out property <color> hover: dark ? #1C2840 : #EEF2F7;
+    out property <color> accent: dark ? #5B9BFF : #3478F6;
+    out property <color> accent-soft: dark ? #5B9BFF29 : #3478F61F;
+    out property <color> down: accent;
+    out property <color> up: dark ? #34D399 : #059669;
+    out property <color> track: dark ? #FFFFFF14 : #0F172A10;
+    out property <color> warn: #F59E0B33;
+    out property <color> ok: #10B981;
+    out property <color> danger: #DC2626;
 }
 
 component Card inherits Rectangle {
-    background: Palette.background;
+    background: Theme.card;
     border-radius: 12px;
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: Theme.border;
 }
 
 component Caption inherits Text {
     font-size: 12px;
-    color: Palette.foreground;
-    opacity: 0.7;
+    color: Theme.muted;
+}
+
+component Title inherits Text {
+    font-size: 14px;
+    font-weight: 600;
+    color: Theme.fg;
+    vertical-alignment: center;
 }
 
 component Meter inherits Rectangle {
@@ -109,7 +134,7 @@ component Meter inherits Rectangle {
     in property <color> tint: Theme.accent;
     height: 6px;
     border-radius: 3px;
-    background: #8080802E;
+    background: Theme.track;
     Rectangle {
         x: 0;
         width: parent.width * clamp(root.frac, 0, 1);
@@ -118,40 +143,107 @@ component Meter inherits Rectangle {
     }
 }
 
+/// Small vector icons; text glyphs (chevrons, crosses) are missing from some system fonts.
+component Glyph inherits Path {
+    in property <string> kind;
+    in property <color> tint;
+    width: 12px;
+    height: 12px;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    stroke: root.tint;
+    stroke-width: 1.6px;
+    stroke-line-cap: round;
+    commands: root.kind == "left" ? "M 8 1 L 3 6 L 8 11"
+        : root.kind == "right" ? "M 4 1 L 9 6 L 4 11"
+        : root.kind == "close" ? "M 2 2 L 10 10 M 10 2 L 2 10"
+        : root.kind == "down" ? "M 2 4 L 6 8 L 10 4"
+        : root.kind == "up" ? "M 2 8 L 6 4 L 10 8"
+        : root.kind == "next" ? "M 4.5 2.5 L 8 6 L 4.5 9.5"
+        : root.kind == "grid" ? "M 1.5 1.5 L 5 1.5 L 5 5 L 1.5 5 Z M 7 1.5 L 10.5 1.5 L 10.5 5 L 7 5 Z M 1.5 7 L 5 7 L 5 10.5 L 1.5 10.5 Z M 7 7 L 10.5 7 L 10.5 10.5 L 7 10.5 Z"
+        : root.kind == "apps" ? "M 1.5 2 L 10.5 2 L 10.5 10 L 1.5 10 Z M 1.5 4.5 L 10.5 4.5"
+        : root.kind == "wifi" ? "M 1 4.8 Q 6 0.4 11 4.8 M 2.9 7 Q 6 4.2 9.1 7 M 4.7 9.1 Q 6 8 7.3 9.1"
+        : root.kind == "sliders" ? "M 1 3.5 L 11 3.5 M 1 8.5 L 11 8.5 M 4 1.5 L 4 5.5 M 8 6.5 L 8 10.5"
+        : root.kind == "arrow-down" ? "M 6 1.5 L 6 10.5 M 2.5 7 L 6 10.5 L 9.5 7"
+        : root.kind == "arrow-up" ? "M 6 10.5 L 6 1.5 M 2.5 5 L 6 1.5 L 9.5 5"
+        : root.kind == "bars" ? "M 1.5 10.5 L 10.5 10.5 M 3 8 L 3 5.5 M 6 8 L 6 2 M 9 8 L 9 4"
+        : "M 7 1 L 11 1 L 11 5 M 11 1 L 6 6 M 5 2 L 1 2 L 1 11 L 10 11 L 10 7";
+}
+
 component NavItem inherits Rectangle {
     in property <string> text;
+    in property <string> glyph;
     in property <bool> active;
     callback clicked;
-    height: 36px;
+    height: 38px;
     border-radius: 8px;
-    background: active ? Theme.accent-soft : ta.has-hover ? Palette.border : transparent;
+    background: root.active ? Theme.accent-soft : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: 150ms; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    Text {
-        x: 12px;
-        text: root.text;
-        vertical-alignment: center;
-        color: root.active ? Theme.accent : Palette.foreground;
-        font-weight: root.active ? 600 : 400;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Glyph {
+                kind: root.glyph;
+                tint: root.active ? Theme.accent : Theme.muted;
+                width: 15px;
+                height: 15px;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            color: root.active ? Theme.accent : Theme.fg;
+            font-weight: root.active ? 600 : 500;
+        }
     }
 }
 
 component Stat inherits Card {
     in property <string> title;
     in property <string> value;
-    in property <color> tint: Palette.foreground;
-    VerticalLayout {
+    in property <string> glyph: "bars";
+    in property <color> tint: Theme.accent;
+    HorizontalLayout {
         padding: 14px;
-        spacing: 4px;
-        Caption { text: root.title; }
-        Text {
-            text: root.value;
-            font-size: 22px;
-            font-weight: 700;
-            color: root.tint;
-            overflow: elide;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                background: root.tint.transparentize(0.86);
+                Glyph {
+                    kind: root.glyph;
+                    tint: root.tint;
+                    width: 16px;
+                    height: 16px;
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            alignment: center;
+            Caption {
+                text: root.title;
+                overflow: elide;
+            }
+            Text {
+                text: root.value;
+                font-size: 21px;
+                font-weight: 700;
+                color: Theme.fg;
+                overflow: elide;
+            }
         }
     }
 }
@@ -175,23 +267,24 @@ component BarChart inherits Rectangle {
                 horizontal-stretch: 1;
                 horizontal-alignment: right;
                 overflow: elide;
+                font-size: 11px;
                 text: root.hover >= 0 && root.hover < root.points.length ? root.points[root.hover].tip
                     : root.clickable ? L.pick-hint : " ";
             }
         }
         area := Rectangle {
-            min-height: 130px;
+            min-height: 140px;
             vertical-stretch: 1;
             for f in [0.25, 0.5, 0.75]: Rectangle {
                 y: area.height * f;
                 height: 1px;
-                background: Palette.border;
-                opacity: 0.5;
+                background: Theme.border;
+                opacity: 0.6;
             }
             Rectangle {
                 y: area.height - 1px;
                 height: 1px;
-                background: Palette.border;
+                background: Theme.border;
             }
             for p[i] in root.points: Rectangle {
                 x: i * root.slot + root.slot * 0.15;
@@ -200,8 +293,9 @@ component BarChart inherits Rectangle {
                 y: area.height - self.height;
                 border-top-left-radius: min(4px, self.width / 2);
                 border-top-right-radius: min(4px, self.width / 2);
-                background: root.hover == i ? Theme.accent.darker(0.25) : Theme.accent;
-                opacity: root.hover < 0 || root.hover == i ? 1 : 0.55;
+                background: Theme.accent;
+                opacity: root.hover < 0 || root.hover == i ? 1 : 0.45;
+                animate opacity { duration: 150ms; }
             }
             for p[i] in root.points: TouchArea {
                 x: i * root.slot;
@@ -234,23 +328,6 @@ component BarChart inherits Rectangle {
     }
 }
 
-/// Small vector icons; text glyphs like chevrons or crosses are missing from some system fonts.
-component Glyph inherits Path {
-    in property <string> kind;
-    in property <color> tint;
-    width: 12px;
-    height: 12px;
-    viewbox-width: 12;
-    viewbox-height: 12;
-    stroke: root.tint;
-    stroke-width: 1.8px;
-    stroke-line-cap: round;
-    commands: root.kind == "left" ? "M 8 1 L 3 6 L 8 11"
-        : root.kind == "right" ? "M 4 1 L 9 6 L 4 11"
-        : root.kind == "close" ? "M 2 2 L 10 10 M 10 2 L 2 10"
-        : "M 7 1 L 11 1 L 11 5 M 11 1 L 6 6 M 5 2 L 1 2 L 1 11 L 10 11 L 10 7";
-}
-
 component IconButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
@@ -258,9 +335,10 @@ component IconButton inherits Rectangle {
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: !root.enabled ? transparent : ta.pressed ? Palette.border : ta.has-hover ? Theme.accent-soft : transparent;
+    background: !root.enabled ? transparent : ta.pressed ? Theme.border : ta.has-hover ? Theme.hover : Theme.card;
+    animate background { duration: 150ms; }
     border-width: 1px;
-    border-color: Palette.border;
+    border-color: Theme.border;
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
@@ -268,44 +346,175 @@ component IconButton inherits Rectangle {
     }
     Glyph {
         kind: root.text;
-        tint: Palette.foreground;
+        tint: Theme.fg;
         opacity: root.enabled ? 1 : 0.3;
+    }
+}
+
+/// Text button with a trailing chevron ("See all ›", "Show less ˄").
+component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph: "next";
+    callback clicked;
+    height: 28px;
+    min-width: lbl.preferred-width + 36px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.accent-soft : transparent;
+    animate background { duration: 150ms; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: center;
+        lbl := Text {
+            text: root.text;
+            color: Theme.accent;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Glyph {
+                kind: root.glyph;
+                tint: Theme.accent;
+                width: 10px;
+                height: 10px;
+            }
+        }
+    }
+}
+
+/// App icon, or a tinted letter avatar when the system has no icon for it.
+component AppIcon inherits Rectangle {
+    in property <AppRow> entry;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: root.entry.has-icon ? transparent : root.entry.tint.transparentize(0.82);
+    if root.entry.has-icon: Image {
+        source: root.entry.icon;
+        width: 26px;
+        height: 26px;
+    }
+    if !root.entry.has-icon: Text {
+        text: root.entry.initial;
+        color: root.entry.tint;
+        font-size: 14px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
 component AppLine inherits Rectangle {
     in property <AppRow> entry;
-    height: 52px;
+    height: 58px;
+    border-radius: 8px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: 150ms; }
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            AppIcon { entry: root.entry; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.entry.name;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    color: Theme.fg;
+                    font-weight: 500;
+                }
+                Text {
+                    text: root.entry.total;
+                    font-weight: 600;
+                    color: Theme.fg;
+                }
+            }
+            Meter { frac: root.entry.frac; height: 5px; }
+            Caption {
+                text: root.entry.detail;
+                overflow: elide;
+                font-size: 11px;
+            }
+        }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> tint;
+    height: 22px;
+    min-width: max(46px, t.preferred-width + 18px);
+    border-radius: 11px;
+    background: root.tint.transparentize(0.84);
+    t := Text {
+        text: root.text;
+        color: root.tint;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+/// Compact network line for the overview card.
+component NetMini inherits Rectangle {
+    in property <NetRow> entry;
+    height: 50px;
     VerticalLayout {
-        padding-top: 6px;
-        padding-bottom: 6px;
-        spacing: 4px;
+        alignment: center;
+        spacing: 6px;
         HorizontalLayout {
             spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Chip { text: root.entry.kind; tint: root.entry.color; }
+            }
             Text {
                 text: root.entry.name;
                 overflow: elide;
                 horizontal-stretch: 1;
-                color: Palette.foreground;
+                vertical-alignment: center;
+                color: Theme.fg;
+                font-weight: 500;
+            }
+            if root.entry.current: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.ok;
+                }
             }
             Text {
-                text: root.entry.total;
+                text: root.entry.amount;
+                vertical-alignment: center;
                 font-weight: 600;
-                color: Palette.foreground;
+                color: Theme.fg;
             }
         }
-        Meter { frac: root.entry.frac; }
-        Caption {
-            text: root.entry.detail;
-            overflow: elide;
-            font-size: 11px;
-        }
+        Meter { frac: root.entry.frac; tint: root.entry.color; height: 5px; }
     }
 }
 
 component RangePicker inherits ComboBox {
     model: [L.per-day, L.last7, L.last30, L.last90, L.month];
-    width: 170px;
+    width: 180px;
 }
 
 component StatusBanner inherits Rectangle {
@@ -313,26 +522,55 @@ component StatusBanner inherits Rectangle {
     in property <string> error;
     visible: state != 0;
     height: state != 0 ? msg.preferred-height + 20px : 0;
-    border-radius: 8px;
-    background: #F59E0B33;
+    border-radius: 10px;
+    background: Theme.warn;
     msg := Text {
-        x: 12px;
-        width: parent.width - 24px;
+        x: 14px;
+        width: parent.width - 28px;
         text: root.state == 1 ? L.offline : L.not-collecting + root.error;
         wrap: word-wrap;
-        color: Palette.foreground;
+        color: Theme.fg;
     }
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    min-height: 36px;
+    Text {
+        text: root.label;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        color: Theme.fg;
+    }
+    @children
+}
+
+component EmptyText inherits Text {
+    color: Theme.muted;
+    font-size: 13px;
+    horizontal-alignment: center;
+    min-height: 48px;
+    vertical-alignment: center;
 }
 
 export component MainWindow inherits Window {
     title: "Data Watch";
-    preferred-width: 980px;
-    preferred-height: 660px;
-    min-width: 680px;
-    min-height: 420px;
+    preferred-width: 1000px;
+    preferred-height: 680px;
+    min-width: 700px;
+    min-height: 440px;
     in property <image> app-icon;
     icon: app-icon;
-    background: Palette.alternate-background;
+    background: Theme.bg;
+
+    in property <bool> dark;
+    init => { root.apply-theme(); }
+    changed dark => { root.apply-theme(); }
+    function apply-theme() {
+        Theme.dark = root.dark;
+        Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light;
+    }
 
     in-out property <int> page: 0;
     in-out property <int> range-index: 0;
@@ -357,10 +595,20 @@ export component MainWindow inherits Window {
     in property <[KindRow]> kinds;
     in property <[BarPoint]> bars;
     in property <[AppRow]> top-apps;
+    in property <[NetRow]> top-nets;
     in property <[AppRow]> apps;
+    in property <int> apps-count;
+    in property <bool> apps-more;
+    in property <bool> apps-all;
     in property <[NetRow]> nets;
+    in property <int> nets-count;
+    in property <bool> nets-more;
+    in property <bool> nets-all;
     in-out property <string> editing;
 
+    in property <[string]> lang-names: ["English"];
+    in-out property <int> lang-index;
+    in-out property <int> theme-mode;
     in-out property <bool> autostart;
     in-out property <bool> widget-on;
 
@@ -371,81 +619,122 @@ export component MainWindow inherits Window {
     callback set-autostart(bool);
     callback set-widget(bool);
     callback set-lang(int);
+    callback set-theme(int);
+    callback toggle-apps();
+    callback toggle-nets();
 
     HorizontalLayout {
+        // ------------------------------------------------ sidebar
         Rectangle {
-            width: 180px;
-            background: Palette.background;
+            width: 208px;
+            background: Theme.sidebar;
             Rectangle {
                 x: parent.width - 1px;
                 width: 1px;
-                background: Palette.border;
+                background: Theme.border;
             }
             VerticalLayout {
-                padding: 12px;
+                padding: 14px;
                 spacing: 4px;
                 HorizontalLayout {
-                    padding-bottom: 14px;
+                    padding-bottom: 18px;
                     padding-top: 4px;
-                    spacing: 8px;
+                    padding-left: 4px;
+                    spacing: 10px;
                     Image {
                         source: root.app-icon;
-                        width: 26px;
-                        height: 26px;
+                        width: 30px;
+                        height: 30px;
                     }
-                    Text {
-                        text: "Data Watch";
-                        font-size: 17px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                        color: Palette.foreground;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "Data Watch";
+                            font-size: 16px;
+                            font-weight: 700;
+                            color: Theme.fg;
+                        }
+                        Caption {
+                            text: "Desktop";
+                            font-size: 11px;
+                        }
                     }
                 }
                 NavItem {
                     text: L.overview;
+                    glyph: "grid";
                     active: root.page == 0;
                     clicked => { root.page = 0; }
                 }
                 NavItem {
                     text: L.apps;
+                    glyph: "apps";
                     active: root.page == 1;
                     clicked => { root.page = 1; }
                 }
                 NavItem {
                     text: L.networks;
+                    glyph: "wifi";
                     active: root.page == 2;
                     clicked => { root.page = 2; }
                 }
                 NavItem {
                     text: L.settings;
+                    glyph: "sliders";
                     active: root.page == 3;
                     clicked => { root.page = 3; }
                 }
                 Rectangle { vertical-stretch: 1; }
-                Caption {
-                    text: L.now;
-                }
-                Text {
-                    text: root.current-net == "" ? L.not-connected : root.current-net;
-                    wrap: word-wrap;
-                    font-size: 12px;
-                    color: Palette.foreground;
-                }
-                Text {
-                    text: "↓ " + root.rate-down;
-                    color: Theme.down;
-                    font-size: 13px;
-                }
-                Text {
-                    text: "↑ " + root.rate-up;
-                    color: Theme.up;
-                    font-size: 13px;
+                Rectangle {
+                    border-radius: 10px;
+                    background: Theme.hover;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.state == 0 ? Theme.ok : #F59E0B;
+                                }
+                            }
+                            Caption { text: L.now; }
+                        }
+                        Text {
+                            text: root.current-net == "" ? L.not-connected : root.current-net;
+                            wrap: word-wrap;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.fg;
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "↓ " + root.rate-down;
+                                color: Theme.down;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: "↑ " + root.rate-up;
+                                color: Theme.up;
+                                font-size: 12px;
+                                font-weight: 600;
+                            }
+                        }
+                    }
                 }
             }
         }
 
+        // ------------------------------------------------ content
         VerticalLayout {
-            padding: 18px;
+            padding: 20px;
+            padding-bottom: 14px;
             spacing: 12px;
             horizontal-stretch: 1;
 
@@ -453,11 +742,12 @@ export component MainWindow inherits Window {
                 spacing: 10px;
                 Text {
                     text: root.page == 0 ? L.overview : root.page == 1 ? L.apps : root.page == 2 ? L.networks : L.settings;
-                    font-size: 22px;
+                    font-size: 24px;
                     font-weight: 700;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
-                    color: Palette.foreground;
+                    overflow: elide;
+                    color: Theme.fg;
                 }
                 if root.page == 1: ComboBox {
                     model: root.net-filter-names;
@@ -481,19 +771,19 @@ export component MainWindow inherits Window {
                 }
                 Text {
                     text: root.day-label;
-                    min-width: 200px;
+                    min-width: 220px;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     font-size: 14px;
                     font-weight: 600;
-                    color: Palette.foreground;
+                    color: Theme.fg;
                 }
                 IconButton {
                     text: "right";
                     enabled: root.day-offset > 0;
                     clicked => { root.set-day(root.day-offset - 1); }
                 }
-                if root.day-offset > 0: Button {
+                if root.day-offset > 0: LinkButton {
                     text: L.today;
                     clicked => { root.set-day(0); }
                 }
@@ -504,217 +794,278 @@ export component MainWindow inherits Window {
                 error: root.error;
             }
 
+            // -------------------------------------------- overview
             if root.page == 0: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
-                padding-right: 12px;
-                spacing: 12px;
-                HorizontalLayout {
+                    padding-right: 12px;
                     spacing: 12px;
-                    Stat {
-                        title: L.total;
-                        value: root.total;
-                    }
-                    Stat {
-                        title: "↓ " + L.download;
-                        value: root.total-down;
-                        tint: Theme.down;
-                    }
-                    Stat {
-                        title: "↑ " + L.upload;
-                        value: root.total-up;
-                        tint: Theme.up;
-                    }
-                }
-                Card {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: 14px;
-                        Caption { text: L.usage; }
-                        BarChart {
-                            points: root.bars;
-                            peak: root.peak;
-                            clickable: root.range-index > 0;
-                            pick(i) => { root.pick-bar(i); }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Stat {
+                            title: L.total;
+                            value: root.total;
+                            glyph: "bars";
+                            tint: #8B5CF6;
+                        }
+                        Stat {
+                            title: L.download;
+                            value: root.total-down;
+                            glyph: "arrow-down";
+                            tint: Theme.down;
+                        }
+                        Stat {
+                            title: L.upload;
+                            value: root.total-up;
+                            glyph: "arrow-up";
+                            tint: Theme.up;
                         }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 12px;
                     Card {
-                        horizontal-stretch: 1;
                         VerticalLayout {
-                            padding: 14px;
-                            spacing: 10px;
-                            alignment: start;
-                            Caption { text: L.by-type; }
-                            if root.kinds.length == 0: Text {
-                                text: L.no-data;
-                                color: Palette.foreground;
+                            padding: 16px;
+                            spacing: 8px;
+                            Title { text: L.usage; }
+                            BarChart {
+                                points: root.bars;
+                                peak: root.peak;
+                                clickable: root.range-index > 0;
+                                pick(i) => { root.pick-bar(i); }
                             }
-                            for k in root.kinds: VerticalLayout {
-                                spacing: 4px;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Card {
+                            horizontal-stretch: 1.3;
+                            VerticalLayout {
+                                padding: 16px;
+                                padding-bottom: 10px;
+                                spacing: 2px;
+                                alignment: start;
                                 HorizontalLayout {
-                                    spacing: 8px;
-                                    Rectangle {
-                                        width: 10px;
-                                        height: 10px;
-                                        y: (parent.height - self.height) / 2;
-                                        border-radius: 5px;
-                                        background: k.color;
-                                    }
-                                    Text {
-                                        text: k.label;
-                                        horizontal-stretch: 1;
-                                        color: Palette.foreground;
-                                    }
-                                    Text {
-                                        text: k.value;
-                                        font-weight: 600;
-                                        color: Palette.foreground;
+                                    padding-bottom: 6px;
+                                    Title { text: L.top-apps; horizontal-stretch: 1; }
+                                    LinkButton {
+                                        text: L.show-all;
+                                        clicked => { root.page = 1; }
                                     }
                                 }
-                                Meter {
-                                    frac: k.frac;
-                                    tint: k.color;
-                                }
+                                if root.top-apps.length == 0: EmptyText { text: L.no-data; }
+                                for a in root.top-apps: AppLine { entry: a; }
                             }
                         }
-                    }
-                    Card {
-                        horizontal-stretch: 1.4;
                         VerticalLayout {
-                            padding: 14px;
-                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            spacing: 12px;
                             alignment: start;
-                            Caption { text: L.top-apps; }
-                            if root.top-apps.length == 0: Text {
-                                text: L.no-data;
-                                color: Palette.foreground;
+                            Card {
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 10px;
+                                    Title { text: L.by-type; }
+                                    if root.kinds.length == 0: EmptyText { text: L.no-data; }
+                                    for k in root.kinds: VerticalLayout {
+                                        spacing: 5px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Rectangle {
+                                                    width: 10px;
+                                                    height: 10px;
+                                                    border-radius: 3px;
+                                                    background: k.color;
+                                                }
+                                            }
+                                            Text {
+                                                text: k.label;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                                color: Theme.fg;
+                                            }
+                                            Text {
+                                                text: k.value;
+                                                font-weight: 600;
+                                                color: Theme.fg;
+                                            }
+                                        }
+                                        Meter {
+                                            frac: k.frac;
+                                            tint: k.color;
+                                        }
+                                    }
+                                }
                             }
-                            for a in root.top-apps: AppLine { entry: a; }
+                            Card {
+                                VerticalLayout {
+                                    padding: 16px;
+                                    padding-bottom: 10px;
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        padding-bottom: 4px;
+                                        Title { text: L.top-nets; horizontal-stretch: 1; }
+                                        LinkButton {
+                                            text: L.show-all;
+                                            clicked => { root.page = 2; }
+                                        }
+                                    }
+                                    if root.top-nets.length == 0: EmptyText { text: L.no-data; }
+                                    for n in root.top-nets: NetMini { entry: n; }
+                                }
+                            }
                         }
                     }
-                }
                 }
             }
 
+            // -------------------------------------------- apps
             if root.page == 1: Card {
                 vertical-stretch: 1;
                 VerticalLayout {
-                    padding: 8px;
+                    padding: 10px;
+                    spacing: 6px;
                     Caption {
                         text: L.apps-hint;
                         wrap: word-wrap;
+                        font-size: 11px;
                     }
-                    if root.apps.length == 0: Text {
-                        text: L.no-data;
-                        color: Palette.foreground;
-                    }
-                    ListView {
+                    if root.apps.length == 0: EmptyText { text: L.no-data; vertical-stretch: 1; }
+                    if root.apps.length > 0: ListView {
                         vertical-stretch: 1;
                         for a in root.apps: HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
+                            padding-right: 10px;
                             AppLine { entry: a; }
                         }
                     }
-                }
-            }
-
-            if root.page == 2: Card {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    padding: 8px;
-                    if root.nets.length == 0: Text {
-                        text: L.no-data;
-                        color: Palette.foreground;
-                    }
-                    ListView {
-                        vertical-stretch: 1;
-                        for n in root.nets: HorizontalLayout {
-                            padding: 6px;
-                            spacing: 10px;
-                            height: 62px;
-                            Rectangle {
-                                width: 64px;
-                                height: 24px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 12px;
-                                background: n.color;
-                                Text {
-                                    text: n.kind;
-                                    color: white;
-                                    font-size: 11px;
-                                    font-weight: 600;
-                                }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                alignment: center;
-                                if root.editing != n.id: HorizontalLayout {
-                                    spacing: 8px;
-                                    Text {
-                                        text: n.name;
-                                        overflow: elide;
-                                        font-weight: 600;
-                                        horizontal-stretch: 1;
-                                        color: Palette.foreground;
-                                    }
-                                    Text {
-                                        text: n.total;
-                                        font-weight: 600;
-                                        color: Palette.foreground;
-                                    }
-                                }
-                                if root.editing == n.id: LineEdit {
-                                    text: n.name;
-                                    placeholder-text: L.rename-hint;
-                                    init => { self.focus(); self.select-all(); }
-                                    accepted(t) => {
-                                        root.rename-network(n.id, t);
-                                        root.editing = "";
-                                    }
-                                }
-                                Meter {
-                                    frac: n.frac;
-                                    tint: n.color;
-                                }
-                                Caption {
-                                    text: n.current ? L.connected : L.last-seen + ": " + n.seen;
-                                    font-size: 11px;
-                                }
-                            }
-                            Button {
-                                text: root.editing == n.id ? L.cancel : L.rename;
-                                clicked => { root.editing = root.editing == n.id ? "" : n.id; }
-                            }
+                    if root.apps-more: HorizontalLayout {
+                        alignment: center;
+                        LinkButton {
+                            text: root.apps-all ? L.show-less : L.show-all + " (" + root.apps-count + ")";
+                            glyph: root.apps-all ? "up" : "down";
+                            clicked => { root.toggle-apps(); }
                         }
                     }
                 }
             }
 
+            // -------------------------------------------- networks
+            if root.page == 2: Card {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    if root.nets.length == 0: EmptyText { text: L.no-data; vertical-stretch: 1; }
+                    if root.nets.length > 0: ListView {
+                        vertical-stretch: 1;
+                        for n in root.nets: Rectangle {
+                            height: 66px;
+                            border-radius: 8px;
+                            background: nta.has-hover ? Theme.hover : transparent;
+                            animate background { duration: 150ms; }
+                            nta := TouchArea { }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 18px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Chip {
+                                        text: n.kind;
+                                        tint: n.color;
+                                        width: 92px;
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 5px;
+                                    alignment: center;
+                                    if root.editing != n.id: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: n.name;
+                                            overflow: elide;
+                                            font-weight: 600;
+                                            horizontal-stretch: 1;
+                                            color: Theme.fg;
+                                        }
+                                        Text {
+                                            text: n.total;
+                                            font-weight: 600;
+                                            color: Theme.fg;
+                                        }
+                                    }
+                                    if root.editing == n.id: LineEdit {
+                                        text: n.name;
+                                        placeholder-text: L.rename-hint;
+                                        init => { self.focus(); self.select-all(); }
+                                        accepted(t) => {
+                                            root.rename-network(n.id, t);
+                                            root.editing = "";
+                                        }
+                                    }
+                                    Meter {
+                                        frac: n.frac;
+                                        tint: n.color;
+                                        height: 5px;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        if n.current: VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 7px;
+                                                height: 7px;
+                                                border-radius: 3.5px;
+                                                background: Theme.ok;
+                                            }
+                                        }
+                                        Caption {
+                                            text: n.current ? L.connected : L.last-seen + ": " + n.seen;
+                                            font-size: 11px;
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Button {
+                                        text: root.editing == n.id ? L.cancel : L.rename;
+                                        clicked => { root.editing = root.editing == n.id ? "" : n.id; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.nets-more: HorizontalLayout {
+                        alignment: center;
+                        LinkButton {
+                            text: root.nets-all ? L.show-less : L.show-all + " (" + root.nets-count + ")";
+                            glyph: root.nets-all ? "up" : "down";
+                            clicked => { root.toggle-nets(); }
+                        }
+                    }
+                }
+            }
+
+            // -------------------------------------------- settings
             if root.page == 3: ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
+                    padding-right: 12px;
                     spacing: 12px;
                     alignment: start;
                     Card {
                         VerticalLayout {
-                            padding: 14px;
-                            spacing: 12px;
-                            HorizontalLayout {
-                                Text {
-                                    text: L.language;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    color: Palette.foreground;
-                                }
+                            padding: 16px;
+                            spacing: 10px;
+                            Title { text: L.general; }
+                            SettingRow {
+                                label: L.language;
                                 ComboBox {
-                                    width: 200px;
-                                    model: ["English", "Bahasa Indonesia"];
-                                    current-index: L.lang;
+                                    width: 220px;
+                                    model: root.lang-names;
+                                    current-index <=> root.lang-index;
                                     selected => { root.set-lang(self.current-index); }
                                 }
                             }
@@ -736,25 +1087,41 @@ export component MainWindow inherits Window {
                     }
                     Card {
                         VerticalLayout {
-                            padding: 14px;
-                            spacing: 6px;
-                            Caption { text: L.service; }
-                            Text {
-                                text: root.state == 1 ? L.offline : root.service-info;
-                                wrap: word-wrap;
-                                color: Palette.foreground;
+                            padding: 16px;
+                            spacing: 10px;
+                            Title { text: L.appearance; }
+                            SettingRow {
+                                label: L.theme;
+                                ComboBox {
+                                    width: 220px;
+                                    model: [L.theme-system, L.theme-light, L.theme-dark];
+                                    current-index <=> root.theme-mode;
+                                    selected => { root.set-theme(self.current-index); }
+                                }
                             }
                         }
                     }
                     Card {
                         VerticalLayout {
-                            padding: 14px;
+                            padding: 16px;
                             spacing: 6px;
-                            Caption { text: L.about; }
+                            Title { text: L.service; }
                             Text {
-                                text: "Data Watch Desktop — MIT License — github.com/Muh-Asad-Habib/data-watch-desktop";
+                                text: root.state == 1 ? L.offline : root.service-info;
                                 wrap: word-wrap;
-                                color: Palette.foreground;
+                                color: Theme.muted;
+                            }
+                        }
+                    }
+                    Card {
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 6px;
+                            Title { text: L.about; }
+                            Text {
+                                text: "Data Watch Desktop · MIT License · github.com/Muh-Asad-Habib/data-watch-desktop";
+                                wrap: word-wrap;
+                                color: Theme.muted;
                             }
                             AboutSlint {
                                 height: 140px;
@@ -770,9 +1137,9 @@ export component MainWindow inherits Window {
 export component Widget inherits Window {
     title: "Data Watch Widget";
     no-frame: true;
-    width: 236px;
-    height: 124px;
-    background: #111827;
+    width: 248px;
+    height: 132px;
+    background: Theme.card;
     in property <image> app-icon;
     icon: app-icon;
     in property <string> today: "-";
@@ -785,9 +1152,13 @@ export component Widget inherits Window {
     callback open();
     callback hide-widget();
 
+    in property <bool> dark;
+    init => { Theme.dark = root.dark; }
+    changed dark => { Theme.dark = root.dark; }
+
     Rectangle {
         border-width: 1px;
-        border-color: #334155;
+        border-color: Theme.border;
     }
 
     ContextMenuArea {
@@ -813,58 +1184,74 @@ export component Widget inherits Window {
 
     VerticalLayout {
         padding: 12px;
-        spacing: 3px;
+        padding-top: 10px;
+        spacing: 2px;
         HorizontalLayout {
             spacing: 6px;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 4px;
-                background: root.ok ? #10B981 : #F59E0B;
+            Image {
+                source: root.app-icon;
+                width: 16px;
+                height: 16px;
             }
             Text {
                 text: L.today;
-                color: #94A3B8;
+                color: Theme.muted;
                 font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: root.ok ? Theme.ok : #F59E0B;
+                }
             }
             Text {
                 text: root.net;
                 horizontal-stretch: 1;
                 horizontal-alignment: right;
+                vertical-alignment: center;
                 overflow: elide;
-                color: #94A3B8;
+                color: Theme.muted;
                 font-size: 11px;
             }
         }
         Text {
             text: root.today;
-            color: white;
-            font-size: 22px;
+            color: Theme.fg;
+            font-size: 24px;
             font-weight: 700;
         }
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 14px;
             Text {
                 text: "↓ " + root.down;
-                color: #60A5FA;
+                color: Theme.down;
                 font-size: 12px;
+                font-weight: 600;
             }
             Text {
                 text: "↑ " + root.up;
-                color: #34D399;
+                color: Theme.up;
                 font-size: 12px;
+                font-weight: 600;
             }
         }
         spark := Rectangle {
-            height: 24px;
+            height: 26px;
             property <length> slot: self.width / max(1, root.spark.length);
             for v[i] in root.spark: Rectangle {
                 x: i * spark.slot;
                 width: max(1px, spark.slot - 1px);
                 height: max(1px, v * spark.height);
                 y: spark.height - self.height;
-                background: #3478F6;
+                border-top-left-radius: 1px;
+                border-top-right-radius: 1px;
+                background: Theme.accent;
+                opacity: 0.35 + 0.65 * i / max(1, root.spark.length - 1);
             }
         }
     }
@@ -876,15 +1263,16 @@ export component Widget inherits Window {
         width: 24px;
         height: 24px;
         border-radius: 6px;
-        background: open-ta.has-hover ? #334155 : #1F2937;
+        background: open-ta.has-hover ? Theme.border : Theme.hover;
         opacity: root.show-buttons ? 1 : 0;
+        animate opacity { duration: 150ms; }
         open-ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { root.open(); }
         }
         Glyph {
             kind: "open";
-            tint: white;
+            tint: Theme.fg;
         }
     }
     Rectangle {
@@ -893,15 +1281,16 @@ export component Widget inherits Window {
         width: 24px;
         height: 24px;
         border-radius: 6px;
-        background: close-ta.has-hover ? #DC2626 : #1F2937;
+        background: close-ta.has-hover ? Theme.danger : Theme.hover;
         opacity: root.show-buttons ? 1 : 0;
+        animate opacity { duration: 150ms; }
         close-ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { root.hide-widget(); }
         }
         Glyph {
             kind: "close";
-            tint: white;
+            tint: close-ta.has-hover ? white : Theme.fg;
         }
     }
 }

@@ -19,6 +19,9 @@ Commands:
   install     Install and start the background service (needs admin/root)
   uninstall   Stop and remove the background service (needs admin/root)
   run         Run in the foreground (used by systemd/launchd, or for debugging)
+  import-history [--force] [--db <path>]
+              Copy the usage history the OS already keeps (Windows Settings data usage,
+              vnStat on Linux) into the database; runs once automatically
 ";
 
 fn data_dir() -> PathBuf {
@@ -57,7 +60,47 @@ fn serve(stop: &AtomicBool) -> Result<()> {
     let engine = engine::Engine::open(&dir.join("usage.db"))?;
     engine::spawn_server(engine.clone()).context("IPC port 47613 is busy (is the daemon already running?)")?;
     log::info!("daemon {} started", env!("CARGO_PKG_VERSION"));
+    spawn_import();
     engine.run(stop);
+    Ok(())
+}
+
+/// Runs the history import in a child process so the OS APIs it loads never stay in
+/// the daemon's memory. The child exits at once when the import was already done.
+fn spawn_import() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("import-history").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    match cmd.spawn() {
+        Ok(mut child) => {
+            let _ = std::thread::Builder::new().name("import".into()).stack_size(64 * 1024).spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(e) => log::warn!("history import not started: {e}"),
+    }
+}
+
+fn import_history(db: PathBuf, force: bool) -> Result<()> {
+    let mut store = dw_core::Store::open(&db)?;
+    if !force && store.meta("os_import")?.is_some() {
+        return Ok(());
+    }
+    let now = dw_core::now();
+    let end = store.meta("first_live")?.unwrap_or_else(|| dw_core::hour_of(now));
+    let start = end - dw_core::RETENTION_DAYS * 86_400;
+    let rows = dw_collector::os_history(start, end)?;
+    if rows.is_empty() {
+        log::info!("no OS usage history available");
+        return Ok(());
+    }
+    let n = store.import_history(&rows, now)?;
+    log::info!("imported {n} rows of OS usage history");
     Ok(())
 }
 
@@ -86,6 +129,12 @@ fn main() {
             init_log(true);
             handle_signals();
             serve(&STOP)
+        }
+        "import-history" => {
+            init_log(true);
+            let args: Vec<String> = std::env::args().collect();
+            let db = args.iter().position(|a| a == "--db").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+            import_history(db.unwrap_or_else(|| data_dir().join("usage.db")), args.iter().any(|a| a == "--force"))
         }
         #[cfg(windows)]
         "service" => {

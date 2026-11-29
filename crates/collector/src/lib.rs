@@ -15,6 +15,8 @@ mod linux;
 mod macos;
 #[cfg(unix)]
 mod unix;
+#[cfg(target_os = "linux")]
+mod vnstat;
 #[cfg(windows)]
 mod win;
 
@@ -67,6 +69,25 @@ pub fn interfaces() -> Vec<Iface> {
 /// Resolves a process id to the app it belongs to.
 pub fn app_for_pid(pid: u32) -> Option<AppId> {
     os::app_for_pid(pid)
+}
+
+pub use dw_core::HistRow;
+
+/// Reads OS usage history in `[start, end)`.
+///
+/// * Windows: per app, per network profile (the "Data usage" page in Settings), ~60 days.
+/// * Linux: per interface from vnStat when it is installed; no per-app split.
+/// * macOS: no public history API, returns nothing.
+pub fn os_history(start: i64, end: i64) -> Result<Vec<HistRow>> {
+    #[cfg(windows)]
+    return win::os_history(start, end);
+    #[cfg(target_os = "linux")]
+    return vnstat::os_history(start, end);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (start, end);
+        Ok(Vec::new())
+    }
 }
 
 /// Turns an executable path into a display name, e.g. `/Applications/Safari.app/Contents/MacOS/Safari` -> `Safari`.

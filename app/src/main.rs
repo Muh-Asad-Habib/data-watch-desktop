@@ -2,19 +2,21 @@
 
 mod config;
 mod fmt;
+mod i18n;
 mod sys;
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Local, TimeZone};
 use dw_core::{AppUsage, Bytes, NetKind, Range, Summary};
 use dw_ipc::{Request, Response, Status};
 use slint::winit_030::{winit, WinitWindowAccessor};
-use slint::{CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use config::Config;
 
@@ -49,8 +51,8 @@ struct Dash {
     peak: String,
     kinds: Vec<KindRow>,
     bars: Vec<BarPoint>,
-    top_apps: Vec<AppRow>,
-    apps: Vec<AppRow>,
+    top_apps: Vec<AppItem>,
+    apps: Vec<AppItem>,
     nets: Vec<NetRow>,
     filter_ids: Vec<(String, String)>,
 }
@@ -82,17 +84,15 @@ fn day_start(days: i32) -> i64 {
 }
 
 fn day_label(days: i32, lang: i32) -> String {
-    let id = lang == 1;
+    let t = i18n::tr(lang);
     let date = Local::now().date_naive() - chrono::Days::new(days.max(0) as u64);
     let rel = match days {
-        0 => Some(if id { "Hari ini" } else { "Today" }),
-        1 => Some(if id { "Kemarin" } else { "Yesterday" }),
+        0 => Some(t.today),
+        1 => Some(t.yesterday),
         _ => None,
     };
-    const DAYS_ID: [&str; 7] = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
-    const DAYS_EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     let wd = date.weekday().num_days_from_monday() as usize;
-    let d = format!("{}, {}", if id { DAYS_ID[wd] } else { DAYS_EN[wd] }, date.format("%d/%m/%Y"));
+    let d = format!("{}, {}", t.weekday(wd), date.format("%d/%m/%Y"));
     match rel {
         Some(r) => format!("{r} · {d}"),
         None => d,
@@ -125,13 +125,13 @@ fn range_for(index: i32, day_offset: i32) -> (Range, i64) {
 }
 
 fn kind_style(kind: NetKind, lang: i32) -> (&'static str, slint::Color) {
-    let id = lang == 1;
+    let t = i18n::tr(lang);
     match kind {
         NetKind::Wifi => ("Wi-Fi", slint::Color::from_rgb_u8(0x2F, 0x6B, 0xFF)),
         NetKind::Ethernet => ("LAN", slint::Color::from_rgb_u8(0x10, 0xB9, 0x81)),
-        NetKind::Cellular => (if id { "Tethering/Seluler" } else { "Tethering/Cellular" }, slint::Color::from_rgb_u8(0xF5, 0x9E, 0x0B)),
+        NetKind::Cellular => (t.cellular, slint::Color::from_rgb_u8(0xF5, 0x9E, 0x0B)),
         NetKind::Vpn => ("VPN", slint::Color::from_rgb_u8(0x8B, 0x5C, 0xF6)),
-        NetKind::Other => (if id { "Lainnya" } else { "Other" }, slint::Color::from_rgb_u8(0x94, 0xA3, 0xB8)),
+        NetKind::Other => (t.other, slint::Color::from_rgb_u8(0x94, 0xA3, 0xB8)),
     }
 }
 
@@ -139,9 +139,63 @@ fn frac(v: u64, max: u64) -> f32 {
     if max == 0 { 0.0 } else { (v as f64 / max as f64) as f32 }
 }
 
-fn app_rows(list: &[AppUsage], lang: i32) -> Vec<AppRow> {
+type Icon = Arc<(u32, u32, Vec<u8>)>;
+
+/// App icons extracted off the UI thread; `None` marks apps without an icon.
+type IconCache = HashMap<String, Option<Icon>>;
+const ICON_CACHE_MAX: usize = 256;
+const ICON_PX: u32 = 32;
+const APPS_FEW: usize = 8;
+const NETS_FEW: usize = 5;
+
+/// Send-able app row; the icon becomes a `slint::Image` on the UI thread.
+#[derive(Clone)]
+struct AppItem {
+    name: String,
+    total: String,
+    detail: String,
+    frac: f32,
+    icon: Option<Icon>,
+}
+
+const TINTS: [(u8, u8, u8); 8] = [
+    (0x34, 0x78, 0xF6),
+    (0x10, 0xB9, 0x81),
+    (0xF5, 0x9E, 0x0B),
+    (0x8B, 0x5C, 0xF6),
+    (0xEC, 0x48, 0x99),
+    (0x06, 0xB6, 0xD4),
+    (0xEF, 0x44, 0x44),
+    (0x64, 0x74, 0x8B),
+];
+
+impl AppItem {
+    fn row(&self) -> AppRow {
+        let initial: String = self.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or("?".into());
+        let h = self.name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+        let (r, g, b) = TINTS[h as usize % TINTS.len()];
+        let icon = self.icon.as_ref().map(|i| {
+            Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&i.2, i.0, i.1))
+        });
+        AppRow {
+            name: self.name.as_str().into(),
+            total: self.total.as_str().into(),
+            detail: self.detail.as_str().into(),
+            frac: self.frac,
+            has_icon: icon.is_some(),
+            icon: icon.unwrap_or_default(),
+            initial: initial.into(),
+            tint: slint::Color::from_rgb_u8(r, g, b),
+        }
+    }
+}
+
+fn app_rows(list: &[AppUsage], lang: i32, icons: &mut IconCache) -> Vec<AppItem> {
     let max = list.iter().map(|a| a.bytes.total()).max().unwrap_or(0);
-    let bg = if lang == 1 { "latar belakang" } else { "background" };
+    let bg = i18n::tr(lang).background;
+    if icons.len() > ICON_CACHE_MAX {
+        icons.clear();
+    }
     list.iter()
         .map(|a| {
             let mut detail = format!("↓ {}   ↑ {}", fmt::bytes(a.bytes.rx), fmt::bytes(a.bytes.tx));
@@ -157,17 +211,19 @@ fn app_rows(list: &[AppUsage], lang: i32) -> Vec<AppRow> {
             if !kinds.is_empty() {
                 detail += &format!("   · {}", kinds.join(", "));
             }
-            AppRow {
-                name: a.app.name.as_str().into(),
-                total: fmt::bytes(a.bytes.total()).into(),
-                detail: detail.into(),
+            let icon = icons.entry(a.app.key.clone()).or_insert_with(|| sys::app_icon(&a.app.key, ICON_PX).map(Arc::new)).clone();
+            AppItem {
+                name: a.app.name.clone(),
+                total: fmt::bytes(a.bytes.total()),
+                detail,
                 frac: frac(a.bytes.total(), max),
+                icon,
             }
         })
         .collect()
 }
 
-fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
+fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
     let (range, step) = range_for(q.range_index, q.day_offset);
     let summary = match dw_ipc::call(&Request::Summary { range, step, tz_offset: tz_offset() })? {
         Response::Summary(s) => s,
@@ -231,6 +287,7 @@ fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
                 kind: kind.into(),
                 color,
                 name: n.network.name.as_str().into(),
+                amount: fmt::bytes(n.bytes.total()).into(),
                 total: format!("{}  (↓ {}  ↑ {})", fmt::bytes(n.bytes.total()), fmt::bytes(n.bytes.rx), fmt::bytes(n.bytes.tx)).into(),
                 seen: seen.into(),
                 frac: frac(n.bytes.total(), net_max),
@@ -244,8 +301,8 @@ fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
         peak: if bar_max > 0 { fmt::bytes(bar_max) } else { String::new() },
         kinds,
         bars,
-        top_apps: app_rows(&summary.top_apps, q.lang),
-        apps: app_rows(&apps, q.lang),
+        top_apps: app_rows(&summary.top_apps[..summary.top_apps.len().min(5)], q.lang, icons),
+        apps: app_rows(&apps, q.lang, icons),
         nets: net_rows,
         filter_ids: nets.iter().map(|n| (n.network.id.clone(), n.network.name.clone())).collect(),
     })
@@ -265,6 +322,9 @@ fn post(f: impl FnOnce(&mut App) + Send + 'static) {
 }
 
 fn worker(rx: Receiver<Job>) {
+    let mut icons = IconCache::new();
+    let mut ticks = 0u64;
+    let mut dark = None;
     while let Ok(job) = rx.recv() {
         match job {
             Job::Tick => {
@@ -278,6 +338,14 @@ fn worker(rx: Receiver<Job>) {
                     Err(e) => Err(e.to_string()),
                 };
                 post(move |a| a.on_status(status));
+                if ticks % sys::THEME_POLL_TICKS == 0 {
+                    let d = sys::system_dark();
+                    if d != dark {
+                        dark = d;
+                        post(move |a| a.on_system_dark(d.unwrap_or(false)));
+                    }
+                }
+                ticks += 1;
             }
             Job::Today => {
                 if let Ok(t) = today_total() {
@@ -285,7 +353,7 @@ fn worker(rx: Receiver<Job>) {
                 }
             }
             Job::Dashboard(q) => {
-                let r = dashboard(q).map_err(|e| e.to_string());
+                let r = dashboard(q, &mut icons).map_err(|e| e.to_string());
                 post(move |a| a.on_dashboard(r));
             }
             Job::Rename { id, label } => {
@@ -314,6 +382,11 @@ struct App {
     filter_ids: Vec<String>,
     tick: u64,
     dash_pending: bool,
+    sys_dark: bool,
+    apps_full: Vec<AppItem>,
+    nets_full: Vec<NetRow>,
+    apps_all: bool,
+    nets_all: bool,
 }
 
 thread_local! {
@@ -340,6 +413,42 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 impl App {
     fn lang(&self) -> i32 {
         self.cfg.lang()
+    }
+
+    fn dark(&self) -> bool {
+        self.cfg.theme == 2 || (self.cfg.theme == 0 && self.sys_dark)
+    }
+
+    fn apply_theme(&self) {
+        let d = self.dark();
+        let theme = Some(if d { winit::window::Theme::Dark } else { winit::window::Theme::Light });
+        if let Some(m) = &self.main {
+            m.set_dark(d);
+            m.window().with_winit_window(|w| w.set_theme(theme));
+        }
+        if let Some(w) = &self.widget {
+            w.set_dark(d);
+        }
+    }
+
+    fn on_system_dark(&mut self, d: bool) {
+        self.sys_dark = d;
+        self.apply_theme();
+    }
+
+    /// Pushes the app/network lists, collapsed unless the user asked for all rows.
+    fn apply_lists(&self) {
+        let Some(m) = &self.main else { return };
+        let n = if self.apps_all { usize::MAX } else { APPS_FEW };
+        m.set_apps_count(self.apps_full.len() as i32);
+        m.set_apps_more(self.apps_full.len() > APPS_FEW);
+        m.set_apps_all(self.apps_all);
+        m.set_apps(model(self.apps_full.iter().take(n).map(AppItem::row).collect()));
+        let n = if self.nets_all { usize::MAX } else { NETS_FEW };
+        m.set_nets_count(self.nets_full.len() as i32);
+        m.set_nets_more(self.nets_full.len() > NETS_FEW);
+        m.set_nets_all(self.nets_all);
+        m.set_nets(model(self.nets_full.iter().take(n).cloned().collect()));
     }
 
     fn state(&self) -> i32 {
@@ -418,7 +527,7 @@ impl App {
             m.set_rate_up(up.as_str().into());
             let info = self.status.as_ref().map(|s| {
                 let since = Local.timestamp_opt(s.started, 0).single().map(|t| t.format("%d/%m/%Y %H:%M").to_string()).unwrap_or_default();
-                format!("Data Watch service v{} · {} · {}", s.version, s.os, since)
+                format!("{} v{} · {} · {}", i18n::tr(self.lang()).service_name, s.version, s.os, since)
             });
             m.set_service_info(info.unwrap_or_default().into());
         }
@@ -473,14 +582,17 @@ impl App {
         m.set_total_up(fmt::bytes(d.total.tx).into());
         m.set_kinds(model(d.kinds));
         m.set_bars(model(d.bars));
-        m.set_top_apps(model(d.top_apps));
-        m.set_apps(model(d.apps));
-        m.set_nets(model(d.nets));
+        m.set_top_apps(model(d.top_apps.iter().map(AppItem::row).collect()));
+        m.set_top_nets(model(d.nets.iter().take(3).cloned().collect()));
+        self.apps_full = d.apps;
+        self.nets_full = d.nets;
+        self.apply_lists();
+        let Some(m) = &self.main else { return };
 
         // Keep the selected network filter stable when the list changes.
         let selected = (m.get_net_filter().max(0) as usize).checked_sub(1).and_then(|i| self.filter_ids.get(i).cloned());
         self.filter_ids = d.filter_ids.iter().map(|(id, _)| id.clone()).collect();
-        let all = if self.lang() == 1 { "Semua jaringan" } else { "All networks" };
+        let all = i18n::tr(self.lang()).all_nets;
         let names: Vec<SharedString> =
             std::iter::once(all.into()).chain(d.filter_ids.iter().map(|(_, n)| n.as_str().into())).collect();
         let same = {
@@ -512,8 +624,14 @@ impl App {
             Ok(m) => m,
             Err(_) => return,
         };
-        m.global::<L>().set_lang(self.lang());
+        i18n::apply(&m.global::<L>(), &i18n::tr(self.lang()));
+        m.set_lang_names(model(i18n::LANGS.iter().map(|s| SharedString::from(*s)).collect()));
+        m.set_lang_index(self.lang());
+        m.set_theme_mode(self.cfg.theme);
+        m.set_dark(self.dark());
         m.set_app_icon(self.icon.clone());
+        self.apps_all = false;
+        self.nets_all = false;
         m.set_autostart(self.cfg.autostart);
         m.set_widget_on(self.widget.is_some());
         m.set_max_day_offset(MAX_DAY_OFFSET);
@@ -550,6 +668,25 @@ impl App {
         });
         m.on_set_widget(|on| with_app(move |a| a.set_widget(on)));
         m.on_set_lang(|l| with_app(move |a| a.set_lang(l)));
+        m.on_set_theme(|t| {
+            with_app(move |a| {
+                a.cfg.theme = t.clamp(0, 2);
+                config::save(&a.cfg);
+                a.apply_theme();
+            })
+        });
+        m.on_toggle_apps(|| {
+            with_app(|a| {
+                a.apps_all = !a.apps_all;
+                a.apply_lists();
+            })
+        });
+        m.on_toggle_nets(|| {
+            with_app(|a| {
+                a.nets_all = !a.nets_all;
+                a.apply_lists();
+            })
+        });
         m.window().on_close_requested(|| {
             // Destroy the window instead of hiding it so its memory is released.
             slint::Timer::single_shot(Duration::ZERO, || with_app(|a| a.main = None));
@@ -560,7 +697,12 @@ impl App {
         self.filter_ids.clear();
         self.apply_status();
         self.request_dashboard();
-        slint::Timer::single_shot(Duration::from_millis(50), || with_app(|a| a.fit_main()));
+        slint::Timer::single_shot(Duration::from_millis(50), || {
+            with_app(|a| {
+                a.apply_theme();
+                a.fit_main()
+            })
+        });
     }
 
     /// Shrinks and centres the main window when it does not fit the monitor (small/high-DPI screens).
@@ -594,14 +736,17 @@ impl App {
     fn set_lang(&mut self, lang: i32) {
         self.cfg.lang = Some(lang);
         config::save(&self.cfg);
-        self.tray.global::<L>().set_lang(lang);
+        let t = i18n::tr(lang);
+        i18n::apply(&self.tray.global::<L>(), &t);
         if let Some(m) = &self.main {
-            m.global::<L>().set_lang(lang);
+            i18n::apply(&m.global::<L>(), &t);
+            m.set_lang_index(lang);
             m.set_day_label(day_label(m.get_day_offset(), lang).into());
         }
         if let Some(w) = &self.widget {
-            w.global::<L>().set_lang(lang);
+            i18n::apply(&w.global::<L>(), &t);
         }
+        self.apply_status();
         self.request_dashboard();
     }
 
@@ -628,7 +773,8 @@ impl App {
             return;
         }
         let Ok(w) = Widget::new() else { return };
-        w.global::<L>().set_lang(self.lang());
+        i18n::apply(&w.global::<L>(), &i18n::tr(self.lang()));
+        w.set_dark(self.dark());
         w.set_app_icon(self.icon.clone());
         let weak = w.as_weak();
         w.on_drag(move || {
@@ -722,7 +868,7 @@ fn main() -> anyhow::Result<()> {
 
     let icon = Image::from_rgba8(fmt::icon(64));
     let tray = Tray::new()?;
-    tray.global::<L>().set_lang(cfg.lang());
+    i18n::apply(&tray.global::<L>(), &i18n::tr(cfg.lang()));
     tray.set_img(icon.clone());
     tray.set_widget_on(cfg.show_widget);
     tray.on_open(|| with_app(|a| a.open_main()));
@@ -751,6 +897,11 @@ fn main() -> anyhow::Result<()> {
             filter_ids: vec![],
             tick: 0,
             dash_pending: false,
+            sys_dark: sys::system_dark().unwrap_or(false),
+            apps_full: vec![],
+            nets_full: vec![],
+            apps_all: false,
+            nets_all: false,
         })
     });
 
