@@ -9,6 +9,7 @@ export struct KindRow {
 
 export struct BarPoint {
     frac: float,
+    empty: bool,
     label: string,
     tip: string,
 }
@@ -39,8 +40,13 @@ export global L {
     out property <string> networks: lang == 1 ? "Jaringan" : "Networks";
     out property <string> settings: lang == 1 ? "Pengaturan" : "Settings";
     out property <string> today: lang == 1 ? "Hari ini" : "Today";
+    out property <string> per-day: lang == 1 ? "Per hari" : "Per day";
     out property <string> last7: lang == 1 ? "7 hari terakhir" : "Last 7 days";
     out property <string> last30: lang == 1 ? "30 hari terakhir" : "Last 30 days";
+    out property <string> last90: lang == 1 ? "90 hari terakhir" : "Last 90 days";
+    out property <string> pick-hint: lang == 1 ? "Klik batang untuk melihat rincian hari itu" : "Click a bar to see that day";
+    out property <string> peak: lang == 1 ? "Puncak" : "Peak";
+    out property <string> close: lang == 1 ? "Tutup" : "Close";
     out property <string> month: lang == 1 ? "Bulan ini" : "This month";
     out property <string> total: lang == 1 ? "Total pemakaian" : "Total usage";
     out property <string> download: lang == 1 ? "Unduh" : "Download";
@@ -59,8 +65,8 @@ export global L {
     out property <string> autostart: lang == 1 ? "Jalankan saat login" : "Start at login";
     out property <string> widget: lang == 1 ? "Widget desktop" : "Desktop widget";
     out property <string> widget-hint: lang == 1
-        ? "Meter kecil di desktop. Seret untuk memindah, klik dua kali untuk membuka, klik kanan untuk menu."
-        : "Small meter on the desktop. Drag to move, double-click to open, right-click for menu.";
+        ? "Meter kecil di desktop, hanya tampil jika diaktifkan. Seret untuk memindah, klik dua kali untuk membuka, tombol X untuk menutup."
+        : "Small meter on the desktop, shown only when enabled. Drag to move, double-click to open, X to close.";
     out property <string> rename: lang == 1 ? "Ganti nama" : "Rename";
     out property <string> cancel: lang == 1 ? "Batal" : "Cancel";
     out property <string> rename-hint: lang == 1 ? "Nama baru, Enter untuk simpan (kosong = asli)" : "New name, Enter to save (empty = original)";
@@ -79,15 +85,15 @@ export global L {
 }
 
 global Theme {
-    out property <color> accent: #2F6BFF;
-    out property <color> accent-soft: #2F6BFF26;
-    out property <color> down: #3B82F6;
+    out property <color> accent: #3478F6;
+    out property <color> accent-soft: #3478F622;
+    out property <color> down: #3478F6;
     out property <color> up: #10B981;
 }
 
 component Card inherits Rectangle {
-    background: Palette.alternate-background;
-    border-radius: 10px;
+    background: Palette.background;
+    border-radius: 12px;
     border-width: 1px;
     border-color: Palette.border;
 }
@@ -103,7 +109,7 @@ component Meter inherits Rectangle {
     in property <color> tint: Theme.accent;
     height: 6px;
     border-radius: 3px;
-    background: Palette.border;
+    background: #8080802E;
     Rectangle {
         x: 0;
         width: parent.width * clamp(root.frac, 0, 1);
@@ -152,28 +158,60 @@ component Stat inherits Card {
 
 component BarChart inherits Rectangle {
     in property <[BarPoint]> points;
+    in property <string> peak;
+    in property <bool> clickable;
+    callback pick(int);
     property <int> hover: -1;
     property <length> slot: self.width / max(1, root.points.length);
     VerticalLayout {
         spacing: 6px;
-        Caption {
-            text: root.hover >= 0 && root.hover < root.points.length ? root.points[root.hover].tip : " ";
-            horizontal-alignment: right;
+        HorizontalLayout {
+            spacing: 8px;
+            Caption {
+                text: root.peak == "" ? "" : L.peak + ": " + root.peak;
+                font-size: 11px;
+            }
+            Caption {
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                overflow: elide;
+                text: root.hover >= 0 && root.hover < root.points.length ? root.points[root.hover].tip
+                    : root.clickable ? L.pick-hint : " ";
+            }
         }
         area := Rectangle {
-            min-height: 110px;
+            min-height: 130px;
             vertical-stretch: 1;
+            for f in [0.25, 0.5, 0.75]: Rectangle {
+                y: area.height * f;
+                height: 1px;
+                background: Palette.border;
+                opacity: 0.5;
+            }
+            Rectangle {
+                y: area.height - 1px;
+                height: 1px;
+                background: Palette.border;
+            }
             for p[i] in root.points: Rectangle {
-                x: i * root.slot + 1px;
-                width: max(1px, root.slot - 2px);
-                height: max(2px, p.frac * area.height);
+                x: i * root.slot + root.slot * 0.15;
+                width: max(1px, root.slot * 0.7);
+                height: p.empty ? 0px : max(2px, p.frac * (area.height - 4px));
                 y: area.height - self.height;
-                border-radius: min(3px, self.width / 2);
-                background: root.hover == i ? Theme.down : Theme.accent;
+                border-top-left-radius: min(4px, self.width / 2);
+                border-top-right-radius: min(4px, self.width / 2);
+                background: root.hover == i ? Theme.accent.darker(0.25) : Theme.accent;
+                opacity: root.hover < 0 || root.hover == i ? 1 : 0.55;
             }
             for p[i] in root.points: TouchArea {
                 x: i * root.slot;
                 width: root.slot;
+                mouse-cursor: root.clickable ? pointer : default;
+                clicked => {
+                    if root.clickable {
+                        root.pick(i);
+                    }
+                }
                 changed has-hover => {
                     if self.has-hover {
                         root.hover = i;
@@ -184,14 +222,54 @@ component BarChart inherits Rectangle {
             }
         }
         HorizontalLayout {
-            Caption { text: root.points.length > 0 ? root.points[0].label : ""; }
+            Caption { text: root.points.length > 0 ? root.points[0].label : ""; font-size: 11px; }
             Caption {
                 horizontal-stretch: 1;
                 horizontal-alignment: center;
+                font-size: 11px;
                 text: root.points.length > 2 ? root.points[root.points.length / 2].label : "";
             }
-            Caption { text: root.points.length > 1 ? root.points[root.points.length - 1].label : ""; }
+            Caption { text: root.points.length > 1 ? root.points[root.points.length - 1].label : ""; font-size: 11px; }
         }
+    }
+}
+
+/// Small vector icons; text glyphs like chevrons or crosses are missing from some system fonts.
+component Glyph inherits Path {
+    in property <string> kind;
+    in property <color> tint;
+    width: 12px;
+    height: 12px;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    stroke: root.tint;
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    commands: root.kind == "left" ? "M 8 1 L 3 6 L 8 11"
+        : root.kind == "right" ? "M 4 1 L 9 6 L 4 11"
+        : root.kind == "close" ? "M 2 2 L 10 10 M 10 2 L 2 10"
+        : "M 7 1 L 11 1 L 11 5 M 11 1 L 6 6 M 5 2 L 1 2 L 1 11 L 10 11 L 10 7";
+}
+
+component IconButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: !root.enabled ? transparent : ta.pressed ? Palette.border : ta.has-hover ? Theme.accent-soft : transparent;
+    border-width: 1px;
+    border-color: Palette.border;
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    Glyph {
+        kind: root.text;
+        tint: Palette.foreground;
+        opacity: root.enabled ? 1 : 0.3;
     }
 }
 
@@ -226,7 +304,7 @@ component AppLine inherits Rectangle {
 }
 
 component RangePicker inherits ComboBox {
-    model: [L.today, L.last7, L.last30, L.month];
+    model: [L.per-day, L.last7, L.last30, L.last90, L.month];
     width: 170px;
 }
 
@@ -254,10 +332,14 @@ export component MainWindow inherits Window {
     min-height: 420px;
     in property <image> app-icon;
     icon: app-icon;
-    background: Palette.background;
+    background: Palette.alternate-background;
 
     in-out property <int> page: 0;
     in-out property <int> range-index: 0;
+    in property <int> day-offset: 0;
+    in property <int> max-day-offset: 89;
+    in property <string> day-label;
+    in property <string> peak;
     in-out property <int> net-filter: 0;
     in property <[string]> net-filter-names: [L.all-nets];
 
@@ -283,6 +365,8 @@ export component MainWindow inherits Window {
     in-out property <bool> widget-on;
 
     callback refresh();
+    callback set-day(int);
+    callback pick-bar(int);
     callback rename-network(string, string);
     callback set-autostart(bool);
     callback set-widget(bool);
@@ -290,8 +374,13 @@ export component MainWindow inherits Window {
 
     HorizontalLayout {
         Rectangle {
-            width: 190px;
-            background: Palette.alternate-background;
+            width: 180px;
+            background: Palette.background;
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Palette.border;
+            }
             VerticalLayout {
                 padding: 12px;
                 spacing: 4px;
@@ -382,6 +471,34 @@ export component MainWindow inherits Window {
                 }
             }
 
+            if root.page < 3 && root.range-index == 0: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                IconButton {
+                    text: "left";
+                    enabled: root.day-offset < root.max-day-offset;
+                    clicked => { root.set-day(root.day-offset + 1); }
+                }
+                Text {
+                    text: root.day-label;
+                    min-width: 200px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Palette.foreground;
+                }
+                IconButton {
+                    text: "right";
+                    enabled: root.day-offset > 0;
+                    clicked => { root.set-day(root.day-offset - 1); }
+                }
+                if root.day-offset > 0: Button {
+                    text: L.today;
+                    clicked => { root.set-day(0); }
+                }
+            }
+
             StatusBanner {
                 state: root.state;
                 error: root.error;
@@ -414,7 +531,12 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         padding: 14px;
                         Caption { text: L.usage; }
-                        BarChart { points: root.bars; }
+                        BarChart {
+                            points: root.bars;
+                            peak: root.peak;
+                            clickable: root.range-index > 0;
+                            pick(i) => { root.pick-bar(i); }
+                        }
                     }
                 }
                 HorizontalLayout {
@@ -433,6 +555,14 @@ export component MainWindow inherits Window {
                             for k in root.kinds: VerticalLayout {
                                 spacing: 4px;
                                 HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 5px;
+                                        background: k.color;
+                                    }
                                     Text {
                                         text: k.label;
                                         horizontal-stretch: 1;
@@ -671,7 +801,7 @@ export component Widget inherits Window {
                 activated => { root.hide-widget(); }
             }
         }
-        TouchArea {
+        ta := TouchArea {
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                     root.drag();
@@ -734,8 +864,44 @@ export component Widget inherits Window {
                 width: max(1px, spark.slot - 1px);
                 height: max(1px, v * spark.height);
                 y: spark.height - self.height;
-                background: #2F6BFF;
+                background: #3478F6;
             }
+        }
+    }
+
+    property <bool> show-buttons: ta.has-hover || open-ta.has-hover || close-ta.has-hover;
+    Rectangle {
+        x: parent.width - 58px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: open-ta.has-hover ? #334155 : #1F2937;
+        opacity: root.show-buttons ? 1 : 0;
+        open-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(); }
+        }
+        Glyph {
+            kind: "open";
+            tint: white;
+        }
+    }
+    Rectangle {
+        x: parent.width - 30px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: close-ta.has-hover ? #DC2626 : #1F2937;
+        opacity: root.show-buttons ? 1 : 0;
+        close-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.hide-widget(); }
+        }
+        Glyph {
+            kind: "close";
+            tint: white;
         }
     }
 }

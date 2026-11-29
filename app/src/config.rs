@@ -10,13 +10,14 @@ pub struct Config {
     /// 0 = English, 1 = Bahasa Indonesia; `None` follows the system locale.
     pub lang: Option<i32>,
     pub autostart: bool,
-    pub widget: bool,
+    /// The desktop widget is opt-in: shown only after the user turns it on.
+    pub show_widget: bool,
     pub widget_pos: Option<(i32, i32)>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { lang: None, autostart: true, widget: true, widget_pos: None }
+        Config { lang: None, autostart: true, show_widget: false, widget_pos: None }
     }
 }
 

@@ -8,8 +8,8 @@ Records **how much data each app uses on each network** (Wi‑Fi by SSID, Ethern
 
 - Per-app upload/download, split by network (each Wi‑Fi SSID separately, LAN, tether, VPN, other).
 - Foreground vs. background usage per app.
-- Overview chart (today / 7 days / 30 days), top apps, per-network totals; rename networks.
-- Small pinned desktop widget (today's total + live speed) and a tray icon.
+- Per-day view: browse any of the last 90 days (hourly chart), plus 7 / 30 / 90 days and this month; click a bar to open that day. Top apps, per-network totals; rename networks.
+- Optional desktop widget (today's total + live speed), off by default: turn it on from the tray or Settings, close it with its X button. Tray icon.
 - English and Indonesian UI (follows the system language and can be switched in Settings).
 - Starts with the system; all data stays on your computer (SQLite).
 
@@ -67,7 +67,7 @@ MIT. The UI is built with [Slint](https://slint.dev) under its royalty-free lice
 
 Mencatat **pemakaian data per aplikasi per jaringan** (Wi‑Fi per SSID, LAN, tethering, VPN, dll.) di **Windows, Linux, dan macOS**. Pendamping aplikasi Android Data Watch.
 
-**Fitur:** upload/download per aplikasi per jaringan, foreground vs background, grafik (hari ini / 7 hari / 30 hari), aplikasi teratas, total per jaringan, ganti nama jaringan, widget desktop kecil, ikon tray, bahasa Inggris & Indonesia, jalan otomatis saat startup, data tetap di komputer sendiri.
+**Fitur:** upload/download per aplikasi per jaringan, foreground vs background, tampilan per hari (bisa mundur sampai 90 hari, klik ‹ ›), rentang 7 / 30 / 90 hari dan bulan ini, klik batang grafik untuk buka hari itu, aplikasi teratas, total per jaringan, ganti nama jaringan, widget desktop opsional (mati secara default, nyalakan dari tray/Pengaturan, tutup dengan tombol X), ikon tray, bahasa Inggris & Indonesia, jalan otomatis saat startup, data tetap di komputer sendiri.
 
 **RAM:** service ±8 MB, UI ±18 MB saat hanya widget/tray, ±23 MB saat jendela utama dibuka (Windows, working set).
 

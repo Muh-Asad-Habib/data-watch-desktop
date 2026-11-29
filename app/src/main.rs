@@ -37,6 +37,7 @@ enum Job {
 
 struct DashQuery {
     range_index: i32,
+    day_offset: i32,
     filter: Option<String>,
     lang: i32,
     current: Vec<String>,
@@ -45,6 +46,7 @@ struct DashQuery {
 /// Plain (Send) data computed off the UI thread.
 struct Dash {
     total: Bytes,
+    peak: String,
     kinds: Vec<KindRow>,
     bars: Vec<BarPoint>,
     top_apps: Vec<AppRow>,
@@ -66,13 +68,46 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-fn range_for(index: i32) -> (Range, i64) {
+/// Oldest day the daemon keeps (its retention is 90 days including today).
+const MAX_DAY_OFFSET: i32 = 89;
+
+/// Local midnight `days` days before today (DST-safe).
+fn day_start(days: i32) -> i64 {
+    let date = Local::now().date_naive() - chrono::Days::new(days.max(0) as u64);
+    Local
+        .from_local_datetime(&date.and_hms_opt(0, 0, 0).unwrap_or_default())
+        .earliest()
+        .map(|d| d.timestamp())
+        .unwrap_or_else(|| midnight(now()) - days as i64 * 86_400)
+}
+
+fn day_label(days: i32, lang: i32) -> String {
+    let id = lang == 1;
+    let date = Local::now().date_naive() - chrono::Days::new(days.max(0) as u64);
+    let rel = match days {
+        0 => Some(if id { "Hari ini" } else { "Today" }),
+        1 => Some(if id { "Kemarin" } else { "Yesterday" }),
+        _ => None,
+    };
+    const DAYS_ID: [&str; 7] = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+    const DAYS_EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let wd = date.weekday().num_days_from_monday() as usize;
+    let d = format!("{}, {}", if id { DAYS_ID[wd] } else { DAYS_EN[wd] }, date.format("%d/%m/%Y"));
+    match rel {
+        Some(r) => format!("{r} · {d}"),
+        None => d,
+    }
+}
+
+fn range_for(index: i32, day_offset: i32) -> (Range, i64) {
     let m = midnight(now());
     let end = m + 86_400;
+    let days = |n: i32| (Range { start: day_start(n - 1), end }, 86_400);
     match index {
-        1 => (Range { start: m - 6 * 86_400, end }, 86_400),
-        2 => (Range { start: m - 29 * 86_400, end }, 86_400),
-        3 => {
+        1 => days(7),
+        2 => days(30),
+        3 => days(90),
+        4 => {
             let today = Local::now().date_naive();
             let first = today.with_day0(0).unwrap_or(today);
             let start = Local
@@ -82,7 +117,10 @@ fn range_for(index: i32) -> (Range, i64) {
                 .unwrap_or(m);
             (Range { start, end }, 86_400)
         }
-        _ => (Range { start: m, end }, 3_600),
+        _ => {
+            let off = day_offset.clamp(0, MAX_DAY_OFFSET);
+            (Range { start: day_start(off), end: if off == 0 { end } else { day_start(off - 1) } }, 3_600)
+        }
     }
 }
 
@@ -130,7 +168,7 @@ fn app_rows(list: &[AppUsage], lang: i32) -> Vec<AppRow> {
 }
 
 fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
-    let (range, step) = range_for(q.range_index);
+    let (range, step) = range_for(q.range_index, q.day_offset);
     let summary = match dw_ipc::call(&Request::Summary { range, step, tz_offset: tz_offset() })? {
         Response::Summary(s) => s,
         _ => Summary::default(),
@@ -165,6 +203,7 @@ fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
             let label = t.map(|t| t.format(if hourly { "%H:00" } else { "%d/%m" }).to_string()).unwrap_or_default();
             BarPoint {
                 frac: frac(p.bytes.total(), bar_max),
+                empty: p.bytes.total() == 0,
                 tip: format!(
                     "{label} · {}  (↓ {}  ↑ {})",
                     fmt::bytes(p.bytes.total()),
@@ -202,6 +241,7 @@ fn dashboard(q: DashQuery) -> anyhow::Result<Dash> {
 
     Ok(Dash {
         total: summary.total.clone(),
+        peak: if bar_max > 0 { fmt::bytes(bar_max) } else { String::new() },
         kinds,
         bars,
         top_apps: app_rows(&summary.top_apps, q.lang),
@@ -416,6 +456,7 @@ impl App {
         let filter = idx.checked_sub(1).and_then(|i| self.filter_ids.get(i).cloned());
         let _ = self.jobs.send(Job::Dashboard(DashQuery {
             range_index: m.get_range_index(),
+            day_offset: m.get_day_offset(),
             filter,
             lang: self.lang(),
             current: self.current_ids(),
@@ -427,6 +468,7 @@ impl App {
         let Some(m) = &self.main else { return };
         let Ok(d) = r else { return };
         m.set_total(fmt::bytes(d.total.total()).into());
+        m.set_peak(d.peak.into());
         m.set_total_down(fmt::bytes(d.total.rx).into());
         m.set_total_up(fmt::bytes(d.total.tx).into());
         m.set_kinds(model(d.kinds));
@@ -474,7 +516,24 @@ impl App {
         m.set_app_icon(self.icon.clone());
         m.set_autostart(self.cfg.autostart);
         m.set_widget_on(self.widget.is_some());
+        m.set_max_day_offset(MAX_DAY_OFFSET);
+        m.set_day_label(day_label(0, self.lang()).into());
         m.on_refresh(|| with_app(|a| a.request_dashboard()));
+        m.on_set_day(|off| with_app(move |a| a.set_day(off)));
+        m.on_pick_bar(|i| {
+            with_app(move |a| {
+                let Some(m) = &a.main else { return };
+                let off = match m.get_range_index() {
+                    1 => 6 - i,
+                    2 => 29 - i,
+                    3 => 89 - i,
+                    4 => Local::now().day0() as i32 - i,
+                    _ => return,
+                };
+                m.set_range_index(0);
+                a.set_day(off);
+            })
+        });
         m.on_rename_network(|id, label| {
             with_app(move |a| {
                 let label = label.trim();
@@ -522,12 +581,23 @@ impl App {
         });
     }
 
+    fn set_day(&mut self, off: i32) {
+        let Some(m) = &self.main else { return };
+        let off = off.clamp(0, MAX_DAY_OFFSET);
+        m.set_day_offset(off);
+        m.set_day_label(day_label(off, self.lang()).into());
+        // A changed query must not be dropped because an older one is still in flight.
+        self.dash_pending = false;
+        self.request_dashboard();
+    }
+
     fn set_lang(&mut self, lang: i32) {
         self.cfg.lang = Some(lang);
         config::save(&self.cfg);
         self.tray.global::<L>().set_lang(lang);
         if let Some(m) = &self.main {
             m.global::<L>().set_lang(lang);
+            m.set_day_label(day_label(m.get_day_offset(), lang).into());
         }
         if let Some(w) = &self.widget {
             w.global::<L>().set_lang(lang);
@@ -536,13 +606,16 @@ impl App {
     }
 
     fn set_widget(&mut self, on: bool) {
-        self.cfg.widget = on;
+        self.cfg.show_widget = on;
         config::save(&self.cfg);
         if on {
             self.show_widget();
         } else {
             self.save_widget_pos();
-            self.widget = None;
+            // A shown Slint window stays alive until hidden, so hide before dropping.
+            if let Some(w) = self.widget.take() {
+                let _ = w.hide();
+            }
         }
         self.tray.set_widget_on(self.widget.is_some());
         if let Some(m) = &self.main {
@@ -567,6 +640,10 @@ impl App {
         });
         w.on_open(|| with_app(|a| a.open_main()));
         w.on_hide_widget(|| with_app(|a| a.set_widget(false)));
+        w.window().on_close_requested(|| {
+            slint::Timer::single_shot(Duration::ZERO, || with_app(|a| a.set_widget(false)));
+            CloseRequestResponse::HideWindow
+        });
         if let Some((x, y)) = self.cfg.widget_pos {
             w.window().set_position(slint::PhysicalPosition::new(x, y));
         }
@@ -620,8 +697,12 @@ impl App {
     fn quit(&mut self) {
         self.save_widget_pos();
         config::save(&self.cfg);
-        self.widget = None;
-        self.main = None;
+        if let Some(w) = self.widget.take() {
+            let _ = w.hide();
+        }
+        if let Some(m) = self.main.take() {
+            let _ = m.hide();
+        }
         let _ = self.tray.hide();
         let _ = slint::quit_event_loop();
     }
@@ -643,7 +724,7 @@ fn main() -> anyhow::Result<()> {
     let tray = Tray::new()?;
     tray.global::<L>().set_lang(cfg.lang());
     tray.set_img(icon.clone());
-    tray.set_widget_on(cfg.widget);
+    tray.set_widget_on(cfg.show_widget);
     tray.on_open(|| with_app(|a| a.open_main()));
     tray.on_toggle_widget(|| with_app(|a| a.set_widget(a.widget.is_none())));
     tray.on_quit(|| with_app(|a| a.quit()));
@@ -652,7 +733,7 @@ fn main() -> anyhow::Result<()> {
     let (jobs, rx) = mpsc::channel();
     std::thread::Builder::new().name("ipc".into()).stack_size(256 * 1024).spawn(move || worker(rx))?;
 
-    let want_widget = cfg.widget;
+    let want_widget = cfg.show_widget;
     APP.with(|cell| {
         *cell.borrow_mut() = Some(App {
             cfg,

@@ -1,43 +1,65 @@
 """Generates packaging/icon.png and packaging/icon.ico (stdlib only).
 
-The shape mirrors `app/src/fmt.rs::icon` so the runtime tray icon and the
-packaged icons look the same.
+The Android launcher icon (gauge arc + down/up arrows on #3478F6), mirrored
+from `app/src/fmt.rs::icon` so the tray icon and packaged icons match.
 """
+import math
 import os
 import struct
 import zlib
 
-ACCENT = (0x2F, 0x6B, 0xFF)
 HERE = os.path.dirname(os.path.abspath(__file__))
+BG = (52.0, 120.0, 246.0)
+CROP = (14.0, 80.0)
+ARC_C = (54.0, 55.43)
+ARC_R = 21.6
+ARC_W = 2.7
+ARROWS = [
+    ((49.68, 48.24), (49.68, 62.64)),
+    ((45.0, 57.96), (49.68, 62.64)),
+    ((49.68, 62.64), (54.36, 57.96)),
+    ((58.32, 62.64), (58.32, 48.24)),
+    ((53.64, 52.92), (58.32, 48.24)),
+    ((58.32, 48.24), (63.0, 52.92)),
+]
 
 
-def tri(px, py, a, b, c):
-    def s(p, q, r):
-        return (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1])
+def seg_dist(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = min(max(t, 0.0), 1.0)
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
-    p = (px, py)
-    d1, d2, d3 = s(p, a, b), s(p, b, c), s(p, c, a)
-    neg = d1 < 0 or d2 < 0 or d3 < 0
-    pos = d1 > 0 or d2 > 0 or d3 > 0
-    return not (neg and pos)
+
+def on_arc(p, frm, to):
+    dx, dy = p[0] - ARC_C[0], p[1] - ARC_C[1]
+    ang = math.degrees(math.atan2(dy, dx)) % 360.0
+    within = frm <= ang <= to if frm <= to else (ang >= frm or ang <= to)
+
+    def cap(deg):
+        r = math.radians(deg)
+        e = (ARC_C[0] + ARC_R * math.cos(r), ARC_C[1] + ARC_R * math.sin(r))
+        return (p[0] - e[0]) ** 2 + (p[1] - e[1]) ** 2 <= ARC_W * ARC_W
+
+    return (within and abs(math.hypot(dx, dy) - ARC_R) <= ARC_W) or cap(frm) or cap(to)
 
 
 def sample(x, y):
-    """Returns 0 = transparent, 1 = accent, 2 = white for unit coords."""
+    """Colour at unit coords, or None outside the rounded square."""
     r = 0.22
     cx = min(max(x, r), 1 - r)
     cy = min(max(y, r), 1 - r)
     if (x - cx) ** 2 + (y - cy) ** 2 > r * r:
-        return 0
-    if abs(x - 0.35) < 0.04 and 0.20 <= y <= 0.56:
-        return 2
-    if tri(x, y, (0.22, 0.52), (0.48, 0.52), (0.35, 0.78)):
-        return 2
-    if abs(x - 0.65) < 0.04 and 0.44 <= y <= 0.80:
-        return 2
-    if tri(x, y, (0.52, 0.48), (0.78, 0.48), (0.65, 0.22)):
-        return 2
-    return 1
+        return None
+    p = (CROP[0] + x * CROP[1], CROP[0] + y * CROP[1])
+    if (p[0] - 75.52) ** 2 + (p[1] - 53.56) ** 2 <= 1.62 * 1.62:
+        return BG
+    if on_arc(p, 135.0, 355.0) or any(seg_dist(p, a, b) <= 1.44 for a, b in ARROWS):
+        return (255.0, 255.0, 255.0)
+    if on_arc(p, 355.0, 45.0):
+        k = 0x52 / 255.0
+        return tuple(c * (1 - k) + 255.0 * k for c in BG)
+    return BG
 
 
 def render(size, ss=4):
@@ -45,25 +67,20 @@ def render(size, ss=4):
     for j in range(size):
         row = bytearray()
         for i in range(size):
-            acc = [0, 0, 0, 0]
+            acc = [0.0, 0.0, 0.0]
+            n = 0
             for sj in range(ss):
                 for si in range(ss):
-                    v = sample((i + (si + 0.5) / ss) / size, (j + (sj + 0.5) / ss) / size)
-                    if v:
-                        c = (255, 255, 255) if v == 2 else ACCENT
-                        acc[0] += c[0]
-                        acc[1] += c[1]
-                        acc[2] += c[2]
-                        acc[3] += 255
-            n = ss * ss
-            a = acc[3] // n
-            if a:
-                row += bytes((acc[0] * 255 // acc[3], acc[1] * 255 // acc[3], acc[2] * 255 // acc[3], a))
+                    c = sample((i + (si + 0.5) / ss) / size, (j + (sj + 0.5) / ss) / size)
+                    if c:
+                        acc = [acc[k] + c[k] for k in range(3)]
+                        n += 1
+            if n:
+                row += bytes([round(acc[k] / n) for k in range(3)] + [n * 255 // (ss * ss)])
             else:
                 row += b"\0\0\0\0"
         rows.append(bytes(row))
     return rows
-
 
 def png(size):
     rows = render(size)
