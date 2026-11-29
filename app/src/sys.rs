@@ -110,17 +110,51 @@ mod imp {
         Some(v == 0)
     }
 
-    /// The executable's own icon as RGBA (`key` is the lower-cased exe path).
+    /// The executable's icon as RGBA (`key` is the lower-cased exe path). Helper
+    /// executables without their own icon (services, CLI tools) borrow the icon of
+    /// the main program installed next to them.
     pub fn app_icon(key: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
-        use windows::Win32::Graphics::Gdi::DeleteObject;
-        use windows::Win32::UI::Shell::SHDefExtractIconW;
-        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
         if !key.ends_with(".exe") {
             return None;
         }
+        extract_icon(key, size).or_else(|| sibling_icon(key, size))
+    }
+
+    fn sibling_icon(key: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
+        const STOP: [&str; 9] =
+            ["program files", "program files (x86)", "windows", "users", "appdata", "local", "roaming", "programs", "programdata"];
+        let path = std::path::Path::new(key);
+        let stem: String = path.file_stem()?.to_string_lossy().chars().take(3).collect();
+        for dir in path.ancestors().skip(1).take(3) {
+            let name = dir.file_name().map(|n| n.to_string_lossy().to_lowercase());
+            // Never scan drive roots or shared folders such as C:\Program Files.
+            if name.as_deref().is_none_or(|n| STOP.contains(&n) || n == "system32" || n == "syswow64") {
+                break;
+            }
+            let Ok(rd) = std::fs::read_dir(dir) else { continue };
+            let mut exes: Vec<_> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && p != path)
+                .collect();
+            exes.sort_by_key(|p| {
+                let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                (!n.starts_with(&stem), n.contains("unins") || n.contains("update") || n.contains("crash"), n)
+            });
+            if let Some(icon) = exes.iter().take(8).find_map(|p| extract_icon(&p.to_string_lossy(), size)) {
+                return Some(icon);
+            }
+        }
+        None
+    }
+
+    fn extract_icon(file: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
+        use windows::Win32::Graphics::Gdi::DeleteObject;
+        use windows::Win32::UI::Shell::SHDefExtractIconW;
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
         unsafe {
             let mut icon = HICON::default();
-            SHDefExtractIconW(&HSTRING::from(key), 0, 0, Some(&mut icon), None, size).ok().ok()?;
+            SHDefExtractIconW(&HSTRING::from(file), 0, 0, Some(&mut icon), None, size).ok().ok()?;
             if icon.is_invalid() {
                 return None;
             }

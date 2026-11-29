@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Local, TimeZone};
-use dw_core::{AppUsage, Bytes, NetKind, Range, Summary};
+use dw_core::{AppId, AppUsage, Bytes, NetKind, Range, Summary};
 use dw_ipc::{Request, Response, Status};
 use slint::winit_030::{winit, WinitWindowAccessor};
 use slint::{CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -144,7 +144,8 @@ type Icon = Arc<(u32, u32, Vec<u8>)>;
 /// App icons extracted off the UI thread; `None` marks apps without an icon.
 type IconCache = HashMap<String, Option<Icon>>;
 const ICON_CACHE_MAX: usize = 256;
-const ICON_PX: u32 = 32;
+/// Drawn at 26 logical px; 48 px stays sharp up to 175 % display scaling.
+const ICON_PX: u32 = 48;
 const APPS_FEW: usize = 8;
 const NETS_FEW: usize = 5;
 
@@ -156,6 +157,7 @@ struct AppItem {
     detail: String,
     frac: f32,
     icon: Option<Icon>,
+    glyph: &'static str,
 }
 
 const TINTS: [(u8, u8, u8); 8] = [
@@ -185,6 +187,7 @@ impl AppItem {
             has_icon: icon.is_some(),
             icon: icon.unwrap_or_default(),
             initial: initial.into(),
+            glyph: self.glyph.into(),
             tint: slint::Color::from_rgb_u8(r, g, b),
         }
     }
@@ -218,6 +221,12 @@ fn app_rows(list: &[AppUsage], lang: i32, icons: &mut IconCache) -> Vec<AppItem>
                 detail,
                 frac: frac(a.bytes.total(), max),
                 icon,
+                glyph: match a.app.key.as_str() {
+                    AppId::SYSTEM => "monitor",
+                    AppId::OTHER => "globe",
+                    "os-history" => "bars",
+                    _ => "",
+                },
             }
         })
         .collect()

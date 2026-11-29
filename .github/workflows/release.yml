@@ -18,15 +18,25 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            label: Windows-x64
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            label: Linux-x64
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            label: Linux-ARM64
           - os: macos-latest
             target: aarch64-apple-darwin
+            label: macOS-AppleSilicon
           - os: macos-latest
             target: x86_64-apple-darwin
+            label: macOS-Intel
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Version
+        shell: bash
+        run: echo "VER=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -47,7 +57,7 @@ jobs:
       - name: Package (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
-          name="DataWatch-${GITHUB_REF_NAME#v}-${{ matrix.target }}"
+          name="DataWatch-$VER-${{ matrix.label }}"
           mkdir -p "dist/$name"
           cp target/${{ matrix.target }}/release/data-watch target/${{ matrix.target }}/release/data-watch-daemon "dist/$name/"
           cp packaging/install.sh packaging/data-watch.desktop packaging/icon.png LICENSE README.md "dist/$name/"
@@ -55,6 +65,24 @@ jobs:
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: softprops/action-gh-release@v2
         with:
+          name: Data Watch ${{ github.ref_name }}
+          body: |
+            ## ⬇️ Download
+
+            | System | File |
+            |---|---|
+            | 🪟 **Windows 10/11** (64-bit) | [DataWatch-${{ env.VER }}-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Windows-x64-Setup.exe) |
+            | 🐧 **Linux** (64-bit PC) | [DataWatch-${{ env.VER }}-Linux-x64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) |
+            | 🐧 **Linux ARM64** (Raspberry Pi 4/5, ARM laptops) | [DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) |
+            | 🍎 **macOS Apple Silicon** (M1/M2/M3/M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) |
+            | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
+
+            **Windows:** run the setup and allow admin once.
+            **Linux / macOS:** `tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh`
+
+            Not sure which Mac you have?  → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
+
+            See the [README](https://github.com/${{ github.repository }}#readme) for details.
           files: |
             dist/*.exe
             dist/*.tar.gz

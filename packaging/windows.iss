@@ -1,6 +1,6 @@
-; Inno Setup script for Data Watch Desktop (Windows). Build: iscc /DAppVersion=0.2.0 packaging\windows.iss
+; Inno Setup script for Data Watch Desktop (Windows). Build: iscc /DAppVersion=0.3.0 packaging\windows.iss
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.3.0"
 #endif
 
 [Setup]
@@ -15,7 +15,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=DataWatch-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=DataWatch-{#AppVersion}-Windows-x64-Setup
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\data-watch.exe
 Compression=lzma2
@@ -25,7 +25,7 @@ LicenseFile=..\LICENSE
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "id"; MessagesFile: "compiler:Languages\Indonesian.isl"
+Name: "id"; MessagesFile: "Indonesian.isl"
 
 [Files]
 Source: "..\target\release\data-watch.exe"; DestDir: "{app}"; Flags: ignoreversion
