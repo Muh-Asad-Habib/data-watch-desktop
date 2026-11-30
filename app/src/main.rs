@@ -49,6 +49,7 @@ struct DashQuery {
 struct Dash {
     total: Bytes,
     peak: String,
+    peak_half: String,
     kinds: Vec<KindRow>,
     bars: Vec<BarPoint>,
     top_apps: Vec<AppItem>,
@@ -127,11 +128,21 @@ fn range_for(index: i32, day_offset: i32) -> (Range, i64) {
 fn kind_style(kind: NetKind, lang: i32) -> (&'static str, slint::Color) {
     let t = i18n::tr(lang);
     match kind {
-        NetKind::Wifi => ("Wi-Fi", slint::Color::from_rgb_u8(0x2F, 0x6B, 0xFF)),
-        NetKind::Ethernet => ("LAN", slint::Color::from_rgb_u8(0x10, 0xB9, 0x81)),
-        NetKind::Cellular => (t.cellular, slint::Color::from_rgb_u8(0xF5, 0x9E, 0x0B)),
-        NetKind::Vpn => ("VPN", slint::Color::from_rgb_u8(0x8B, 0x5C, 0xF6)),
-        NetKind::Other => (t.other, slint::Color::from_rgb_u8(0x94, 0xA3, 0xB8)),
+        NetKind::Wifi => ("Wi-Fi", slint::Color::from_rgb_u8(0x2A, 0x8C, 0x82)),
+        NetKind::Ethernet => ("LAN", slint::Color::from_rgb_u8(0x7C, 0x8A, 0x2E)),
+        NetKind::Cellular => (t.cellular, slint::Color::from_rgb_u8(0xC9, 0x8A, 0x1E)),
+        NetKind::Vpn => ("VPN", slint::Color::from_rgb_u8(0x8A, 0x5C, 0x86)),
+        NetKind::Other => (t.other, slint::Color::from_rgb_u8(0x8C, 0x85, 0x7B)),
+    }
+}
+
+fn net_glyph(kind: NetKind) -> &'static str {
+    match kind {
+        NetKind::Wifi => "wifi",
+        NetKind::Ethernet => "lan",
+        NetKind::Cellular => "cell",
+        NetKind::Vpn => "lock",
+        NetKind::Other => "globe",
     }
 }
 
@@ -161,14 +172,14 @@ struct AppItem {
 }
 
 const TINTS: [(u8, u8, u8); 8] = [
-    (0x34, 0x78, 0xF6),
-    (0x10, 0xB9, 0x81),
-    (0xF5, 0x9E, 0x0B),
-    (0x8B, 0x5C, 0xF6),
-    (0xEC, 0x48, 0x99),
-    (0x06, 0xB6, 0xD4),
-    (0xEF, 0x44, 0x44),
-    (0x64, 0x74, 0x8B),
+    (0x2A, 0x8C, 0x82),
+    (0xC9, 0x60, 0x3A),
+    (0x7D, 0x5A, 0x79),
+    (0x7C, 0x8A, 0x2E),
+    (0xC9, 0x8A, 0x1E),
+    (0x3F, 0x6E, 0x9A),
+    (0xA8, 0x4A, 0x5C),
+    (0x5E, 0x7A, 0x6B),
 ];
 
 impl AppItem {
@@ -268,14 +279,11 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
             let label = t.map(|t| t.format(if hourly { "%H:00" } else { "%d/%m" }).to_string()).unwrap_or_default();
             BarPoint {
                 frac: frac(p.bytes.total(), bar_max),
+                down: frac(p.bytes.rx, p.bytes.total()),
                 empty: p.bytes.total() == 0,
-                tip: format!(
-                    "{label} · {}  (↓ {}  ↑ {})",
-                    fmt::bytes(p.bytes.total()),
-                    fmt::bytes(p.bytes.rx),
-                    fmt::bytes(p.bytes.tx)
-                )
-                .into(),
+                value: fmt::bytes(p.bytes.total()).into(),
+                rx: fmt::bytes(p.bytes.rx).into(),
+                tx: fmt::bytes(p.bytes.tx).into(),
                 label: label.into(),
             }
         })
@@ -294,6 +302,7 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
             NetRow {
                 id: n.network.id.as_str().into(),
                 kind: kind.into(),
+                glyph: net_glyph(n.network.kind).into(),
                 color,
                 name: n.network.name.as_str().into(),
                 amount: fmt::bytes(n.bytes.total()).into(),
@@ -308,6 +317,7 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
     Ok(Dash {
         total: summary.total.clone(),
         peak: if bar_max > 0 { fmt::bytes(bar_max) } else { String::new() },
+        peak_half: if bar_max > 0 { fmt::bytes(bar_max / 2) } else { String::new() },
         kinds,
         bars,
         top_apps: app_rows(&summary.top_apps[..summary.top_apps.len().min(5)], q.lang, icons),
@@ -587,12 +597,13 @@ impl App {
         let Ok(d) = r else { return };
         m.set_total(fmt::bytes(d.total.total()).into());
         m.set_peak(d.peak.into());
+        m.set_peak_half(d.peak_half.into());
         m.set_total_down(fmt::bytes(d.total.rx).into());
         m.set_total_up(fmt::bytes(d.total.tx).into());
         m.set_kinds(model(d.kinds));
         m.set_bars(model(d.bars));
         m.set_top_apps(model(d.top_apps.iter().map(AppItem::row).collect()));
-        m.set_top_nets(model(d.nets.iter().take(3).cloned().collect()));
+        m.set_top_nets(model(d.nets.iter().take(5).cloned().collect()));
         self.apps_full = d.apps;
         self.nets_full = d.nets;
         self.apply_lists();
