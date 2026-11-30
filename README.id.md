@@ -87,11 +87,54 @@ Pilih file sesuai sistem Anda di [**Releases**](../../releases/latest):
 | 🐧 **Fedora / openSUSE / RHEL / Rocky** | `…-Linux-x64.rpm` | Buka, atau `sudo dnf install ./DataWatch-*.rpm` |
 | 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | `…-Linux-x64.pkg.tar.zst` | `sudo pacman -U DataWatch-*.pkg.tar.zst` |
 | 🐧 **Linux lain** (distro apa pun dengan systemd) | `…-Linux-x64.run` | `sudo sh DataWatch-*.run` |
-| 📦 **Pasang manual** (Linux atau macOS, jika file di atas tidak bisa) | `…-Linux-x64.tar.gz` / `…-macOS-*.tar.gz` | `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` |
 
 Semua file Linux juga tersedia untuk **ARM64** (Raspberry Pi 4/5, laptop ARM). Service latar berjalan sendiri setelah dipasang.
 
 Hapus: Windows lewat *Aplikasi & fitur* · macOS `sudo data-watch-uninstall` · Linux `sudo apt remove data-watch`, `sudo dnf remove data-watch`, `sudo pacman -R data-watch` atau `sudo sh DataWatch-*.run -- --uninstall` · pasang manual `sudo ./install.sh --uninstall` (dari folder hasil ekstrak).
+
+### 📦 Pasang manual (`.tar.gz`)
+
+Hanya jika installer di atas tidak bisa. Buka sesuai sistem Anda:
+
+<details>
+<summary>🐧 <b>Linux</b> (distro apa pun dengan systemd)</summary>
+
+| CPU | File |
+|---|---|
+| x64 (kebanyakan PC dan laptop) | `DataWatch-x.y.z-Linux-x64.tar.gz` |
+| ARM64 (Raspberry Pi 4/5, laptop ARM) | `DataWatch-x.y.z-Linux-ARM64.tar.gz` |
+
+```sh
+tar xzf DataWatch-*-Linux-*.tar.gz
+cd DataWatch-*/
+sudo ./install.sh
+```
+
+Buka dari menu aplikasi atau dengan `data-watch`. Hapus: `sudo ./install.sh --uninstall`
+</details>
+
+<details>
+<summary>🍎 <b>macOS</b></summary>
+
+| Mac | File |
+|---|---|
+| Apple Silicon (M1–M4) | `DataWatch-x.y.z-macOS-AppleSilicon.tar.gz` |
+| Intel | `DataWatch-x.y.z-macOS-Intel.tar.gz` |
+
+```sh
+tar xzf DataWatch-*-macOS-*.tar.gz
+cd DataWatch-*/
+sudo ./install.sh
+```
+
+Buka dengan `data-watch` di Terminal. Hapus: `sudo ./install.sh --uninstall`
+</details>
+
+<details>
+<summary>🪟 <b>Windows</b></summary>
+
+Pakai Setup `.exe` di atas; tidak perlu arsip manual.
+</details>
 
 > [!TIP]
 > macOS memblokir `.pkg` saat pertama dibuka? Klik kanan → *Buka*, atau *Pengaturan Sistem → Privasi & Keamanan → Tetap Buka*.<br>

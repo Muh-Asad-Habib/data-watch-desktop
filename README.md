@@ -87,11 +87,54 @@ Pick the file for your system from [**Releases**](../../releases/latest):
 | 🐧 **Fedora / openSUSE / RHEL / Rocky** | `…-Linux-x64.rpm` | Open it, or `sudo dnf install ./DataWatch-*.rpm` |
 | 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | `…-Linux-x64.pkg.tar.zst` | `sudo pacman -U DataWatch-*.pkg.tar.zst` |
 | 🐧 **Other Linux** (any distro with systemd) | `…-Linux-x64.run` | `sudo sh DataWatch-*.run` |
-| 📦 **Manual install** (Linux or macOS, if the files above don't work) | `…-Linux-x64.tar.gz` / `…-macOS-*.tar.gz` | `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` |
 
 Every Linux file also comes as **ARM64** (Raspberry Pi 4/5, ARM laptops). The background service starts by itself after install.
 
 Uninstall: Windows from *Apps & features* · macOS `sudo data-watch-uninstall` · Linux `sudo apt remove data-watch`, `sudo dnf remove data-watch`, `sudo pacman -R data-watch` or `sudo sh DataWatch-*.run -- --uninstall` · manual install `sudo ./install.sh --uninstall` (from the extracted folder).
+
+### 📦 Manual install (`.tar.gz`)
+
+Only if the installers above don't work. Open your system:
+
+<details>
+<summary>🐧 <b>Linux</b> (any distro with systemd)</summary>
+
+| CPU | File |
+|---|---|
+| x64 (most PCs and laptops) | `DataWatch-x.y.z-Linux-x64.tar.gz` |
+| ARM64 (Raspberry Pi 4/5, ARM laptops) | `DataWatch-x.y.z-Linux-ARM64.tar.gz` |
+
+```sh
+tar xzf DataWatch-*-Linux-*.tar.gz
+cd DataWatch-*/
+sudo ./install.sh
+```
+
+Start it from the app menu or with `data-watch`. Remove: `sudo ./install.sh --uninstall`
+</details>
+
+<details>
+<summary>🍎 <b>macOS</b></summary>
+
+| Mac | File |
+|---|---|
+| Apple Silicon (M1–M4) | `DataWatch-x.y.z-macOS-AppleSilicon.tar.gz` |
+| Intel | `DataWatch-x.y.z-macOS-Intel.tar.gz` |
+
+```sh
+tar xzf DataWatch-*-macOS-*.tar.gz
+cd DataWatch-*/
+sudo ./install.sh
+```
+
+Start it with `data-watch` in Terminal. Remove: `sudo ./install.sh --uninstall`
+</details>
+
+<details>
+<summary>🪟 <b>Windows</b></summary>
+
+Use the Setup `.exe` above; no manual archive is needed.
+</details>
 
 > [!TIP]
 > macOS blocks the `.pkg` the first time? Right-click it → *Open*, or *System Settings → Privacy & Security → Open Anyway*.<br>
