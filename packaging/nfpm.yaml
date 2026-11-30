@@ -1,0 +1,28 @@
+name: data-watch
+arch: ${ARCH}
+platform: linux
+version: ${VER}
+section: net
+priority: optional
+maintainer: "Muh. As'ad Habib <https://github.com/Muh-Asad-Habib>"
+description: Per-app, per-network data usage monitor (Wi-Fi SSID, LAN, tethering, VPN).
+homepage: https://github.com/Muh-Asad-Habib/data-watch-desktop
+license: MIT
+depends:
+  - systemd
+recommends:
+  - vnstat
+contents:
+  - src: ${BIN_DIR}/data-watch
+    dst: /usr/bin/data-watch
+    file_info: { mode: 0755 }
+  - src: ${BIN_DIR}/data-watch-daemon
+    dst: /usr/bin/data-watch-daemon
+    file_info: { mode: 0755 }
+  - src: packaging/data-watch.desktop
+    dst: /usr/share/applications/data-watch.desktop
+  - src: packaging/icon.png
+    dst: /usr/share/pixmaps/data-watch.png
+scripts:
+  postinstall: packaging/linux-postinstall.sh
+  preremove: packaging/linux-preremove.sh

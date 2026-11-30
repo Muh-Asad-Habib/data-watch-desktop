@@ -22,9 +22,11 @@ jobs:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             label: Linux-x64
+            arch: amd64
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             label: Linux-ARM64
+            arch: arm64
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macOS-AppleSilicon
@@ -54,8 +56,17 @@ jobs:
           Copy-Item target/${{ matrix.target }}/release/*.exe target/release/
           choco install innosetup -y --no-progress
           iscc /DAppVersion=$v packaging/windows.iss
-      - name: Package (Linux/macOS)
-        if: runner.os != 'Windows'
+      - name: Package (Linux .deb + .rpm)
+        if: runner.os == 'Linux'
+        run: |
+          echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
+          sudo apt-get update && sudo apt-get install -y nfpm
+          mkdir -p dist
+          export ARCH=${{ matrix.arch }} BIN_DIR=target/${{ matrix.target }}/release
+          nfpm package -f packaging/nfpm.yaml -p deb -t "dist/DataWatch-$VER-${{ matrix.label }}.deb"
+          nfpm package -f packaging/nfpm.yaml -p rpm -t "dist/DataWatch-$VER-${{ matrix.label }}.rpm"
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
         run: |
           name="DataWatch-$VER-${{ matrix.label }}"
           mkdir -p "dist/$name"
@@ -72,13 +83,16 @@ jobs:
             | System | File |
             |---|---|
             | 🪟 **Windows 10/11** (64-bit) | [DataWatch-${{ env.VER }}-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Windows-x64-Setup.exe) |
-            | 🐧 **Linux** (64-bit PC) | [DataWatch-${{ env.VER }}-Linux-x64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) |
-            | 🐧 **Linux ARM64** (Raspberry Pi 4/5, ARM laptops) | [DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) |
+            | 🐧 **Ubuntu / Debian / Mint / Pop!_OS** (64-bit) | [DataWatch-${{ env.VER }}-Linux-x64.deb](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.deb) |
+            | 🐧 **Fedora / openSUSE / RHEL** (64-bit) | [DataWatch-${{ env.VER }}-Linux-x64.rpm](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) |
+            | 🐧 **Linux ARM64 .deb** (Raspberry Pi OS, ARM laptops) | [DataWatch-${{ env.VER }}-Linux-ARM64.deb](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.deb) |
+            | 🐧 **Linux ARM64 .rpm** | [DataWatch-${{ env.VER }}-Linux-ARM64.rpm](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
             | 🍎 **macOS Apple Silicon** (M1/M2/M3/M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) |
             | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
 
             **Windows:** run the setup and allow admin once.
-            **Linux / macOS:** `tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh`
+            **Linux:** open the `.deb`/`.rpm` in your software center, or `sudo apt install ./DataWatch-*.deb` / `sudo dnf install ./DataWatch-*.rpm`. The service starts automatically.
+            **macOS:** `tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh`
 
             Not sure which Mac you have?  → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
 
@@ -86,3 +100,5 @@ jobs:
           files: |
             dist/*.exe
             dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm

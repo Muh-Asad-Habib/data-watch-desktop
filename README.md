@@ -27,7 +27,7 @@
 
 ## What's new in v0.3.0
 
-- **Clear downloads per system:** Windows, Linux (x64 and ARM64) and macOS (Apple Silicon and Intel), each with its own named file.
+- **Clear downloads per system:** Windows, Linux (`.deb`/`.rpm`, x64 and ARM64) and macOS (Apple Silicon and Intel), each with its own named file.
 - **Sharper app icons** (48 px), with a fallback to the app's main program, and neat icons for *System* and *Other*.
 - **Nothing cut off:** network labels such as *Tethering/Cellular* now fit.
 - **Windows installer fixed** (it was missing from v0.2.0).
@@ -81,18 +81,19 @@ Pick the file for your system from [**Releases**](../../releases/latest):
 | System | File | Install |
 |---|---|---|
 | 🪟 **Windows 10/11** (64-bit) | `DataWatch-x.y.z-Windows-x64-Setup.exe` | Run it and allow admin once. |
-| 🐧 **Linux** (64-bit PC) | `DataWatch-x.y.z-Linux-x64.tar.gz` | see below |
-| 🐧 **Linux ARM64** (Raspberry Pi 4/5, ARM laptops) | `DataWatch-x.y.z-Linux-ARM64.tar.gz` | see below |
+| 🐧 **Ubuntu / Debian / Mint / Pop!_OS** (64-bit) | `DataWatch-x.y.z-Linux-x64.deb` | Open it, or `sudo apt install ./DataWatch-*.deb` |
+| 🐧 **Fedora / openSUSE / RHEL** (64-bit) | `DataWatch-x.y.z-Linux-x64.rpm` | Open it, or `sudo dnf install ./DataWatch-*.rpm` |
+| 🐧 **Linux ARM64** (Raspberry Pi 4/5, ARM laptops) | `DataWatch-x.y.z-Linux-ARM64.deb` / `.rpm` | same as above |
 | 🍎 **macOS Apple Silicon** (M1–M4) | `DataWatch-x.y.z-macOS-AppleSilicon.tar.gz` | see below |
 | 🍎 **macOS Intel** | `DataWatch-x.y.z-macOS-Intel.tar.gz` | see below |
 
-Linux and macOS:
+On Linux the background service starts by itself after install. On macOS:
 
 ```sh
 tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh
 ```
 
-Uninstall with `sudo ./install.sh --uninstall`, or on Windows from *Apps & features*.
+Uninstall: Windows from *Apps & features*, Linux with `sudo apt remove data-watch` / `sudo dnf remove data-watch`, macOS with `sudo ./install.sh --uninstall`.
 
 > [!TIP]
 > Not sure which Mac you have? Open  → *About This Mac*: **Chip** means Apple Silicon, **Processor … Intel** means Intel.<br>

@@ -95,32 +95,32 @@ export global L {
     in property <string> show-less: "Show less";
 }
 
-/// Colour tokens: warm paper neutrals, deep teal (download) and terracotta (upload).
+/// Colour tokens derived from the logo blue (#3078F0), with orange as its complement for upload.
 export global Theme {
     in-out property <bool> dark;
-    out property <color> bg: dark ? #141312 : #F3F1EC;
-    out property <color> sidebar: dark ? #1A1917 : #FBFAF7;
-    out property <color> card: dark ? #1E1D1B : #FFFFFF;
-    out property <color> border: dark ? #2D2B28 : #E4DFD6;
-    out property <color> fg: dark ? #ECE8E1 : #23211E;
-    out property <color> muted: dark ? #9C958B : #6F685F;
-    out property <color> hover: dark ? #262422 : #F2EFE9;
-    out property <color> pressed: dark ? #302E2A : #E8E3DA;
-    out property <color> accent: dark ? #5EB8AC : #17706A;
-    out property <color> accent-soft: dark ? #5EB8AC22 : #17706A17;
+    out property <color> bg: dark ? #0D121A : #F2F5FA;
+    out property <color> sidebar: dark ? #111823 : #FFFFFF;
+    out property <color> card: dark ? #151D2A : #FFFFFF;
+    out property <color> border: dark ? #222D40 : #DFE5EE;
+    out property <color> fg: dark ? #E6ECF5 : #172030;
+    out property <color> muted: dark ? #93A0B4 : #5D697B;
+    out property <color> hover: dark ? #1B2535 : #EEF2F8;
+    out property <color> pressed: dark ? #233046 : #E1E8F2;
+    out property <color> accent: dark ? #5C9BFF : #2B6BE0;
+    out property <color> accent-soft: dark ? #5C9BFF24 : #3078F01A;
     out property <color> down: accent;
-    out property <color> up: dark ? #E8916A : #C9603A;
-    out property <color> total: dark ? #B48EAD : #7D5A79;
-    out property <color> track: dark ? #FFFFFF12 : #23211E0F;
-    out property <color> grid: dark ? #2A2825 : #ECE8E1;
-    out property <color> tip-bg: dark ? #F3F1EC : #23211E;
-    out property <color> tip-fg: dark ? #23211E : #F3F1EC;
-    out property <color> tip-down: dark ? #17706A : #8FD3C9;
-    out property <color> tip-up: dark ? #A84E2C : #F0B394;
-    out property <color> warn: #D9A24133;
-    out property <color> warn-dot: #D9A241;
-    out property <color> ok: dark ? #7BBF8E : #3E8E5A;
-    out property <color> danger: #B9412F;
+    out property <color> up: dark ? #F2A066 : #DC7433;
+    out property <color> total: dark ? #8FB2EC : #1F4C9A;
+    out property <color> track: dark ? #FFFFFF12 : #17203010;
+    out property <color> grid: dark ? #212B3C : #E7ECF4;
+    out property <color> tip-bg: dark ? #F2F5FA : #172030;
+    out property <color> tip-fg: dark ? #172030 : #F2F5FA;
+    out property <color> tip-down: dark ? #2B6BE0 : #9CC2FF;
+    out property <color> tip-up: dark ? #B9581E : #F7B98E;
+    out property <color> warn: #E0A33A33;
+    out property <color> warn-dot: #E0A33A;
+    out property <color> ok: dark ? #4CC38A : #23935F;
+    out property <color> danger: #D2453A;
 }
 component Card inherits Rectangle {
     background: Theme.card;
@@ -426,7 +426,7 @@ component BarChart inherits Rectangle {
             background: Theme.tip-bg;
             drop-shadow-blur: 10px;
             drop-shadow-offset-y: 3px;
-            drop-shadow-color: #23211E40;
+            drop-shadow-color: #17203040;
             animate x, y { duration: 90ms; easing: ease-out; }
             tl := VerticalLayout {
                 padding-left: 11px;
@@ -602,6 +602,9 @@ component Chip inherits Rectangle {
     border-radius: 11px;
     background: root.tint.transparentize(0.84);
     t := Text {
+        x: 8px;
+        width: parent.width - 16px;
+        overflow: elide;
         text: root.text;
         color: root.tint;
         font-size: 11px;
@@ -1262,7 +1265,7 @@ export component MainWindow inherits Window {
                                     Chip {
                                         text: n.kind;
                                         tint: n.color;
-                                        width: 84px;
+                                        width: 132px;
                                     }
                                 }
                                 VerticalLayout {
