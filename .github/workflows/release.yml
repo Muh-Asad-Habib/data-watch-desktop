@@ -3,12 +3,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to rebuild packages for (e.g. v0.3.0). App code comes from the tag, packaging from the selected branch."
+        required: true
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
@@ -36,9 +42,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Packaging files
+        uses: actions/checkout@v4
+        with:
+          path: ci
       - name: Version
         shell: bash
-        run: echo "VER=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: echo "VER=${TAG#v}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -51,54 +63,93 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
           New-Item -ItemType Directory -Force target/release | Out-Null
           Copy-Item target/${{ matrix.target }}/release/*.exe target/release/
           choco install innosetup -y --no-progress
-          iscc /DAppVersion=$v packaging/windows.iss
-      - name: Package (Linux .deb + .rpm)
+          iscc /DAppVersion=$env:VER packaging/windows.iss
+      - name: Package (Linux .deb, .rpm, Arch, universal .run)
         if: runner.os == 'Linux'
         run: |
           echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
-          sudo apt-get update && sudo apt-get install -y nfpm
-          mkdir -p dist
-          export ARCH=${{ matrix.arch }} BIN_DIR=target/${{ matrix.target }}/release
-          nfpm package -f packaging/nfpm.yaml -p deb -t "dist/DataWatch-$VER-${{ matrix.label }}.deb"
-          nfpm package -f packaging/nfpm.yaml -p rpm -t "dist/DataWatch-$VER-${{ matrix.label }}.rpm"
-      - name: Package (macOS)
+          sudo apt-get update && sudo apt-get install -y nfpm makeself
+          base="DataWatch-$VER-${{ matrix.label }}"
+          dist="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$dist" ci/bin
+          cp target/${{ matrix.target }}/release/data-watch target/${{ matrix.target }}/release/data-watch-daemon ci/bin/
+          cd ci
+          export ARCH=${{ matrix.arch }}
+          nfpm package -f packaging/nfpm.yaml -p deb -t "$dist/$base.deb"
+          nfpm package -f packaging/nfpm.yaml -p rpm -t "$dist/$base.rpm"
+          nfpm package -f packaging/nfpm.yaml -p archlinux -t "$dist/$base.pkg.tar.zst"
+          mkdir -p "$RUNNER_TEMP/run"
+          cp bin/data-watch bin/data-watch-daemon packaging/install.sh packaging/data-watch.desktop packaging/icon.png LICENSE "$RUNNER_TEMP/run/"
+          chmod +x "$RUNNER_TEMP/run/install.sh"
+          makeself --nox11 --quiet "$RUNNER_TEMP/run" "$dist/$base.run" "Data Watch $VER" ./install.sh
+      - name: Package (macOS .pkg)
         if: runner.os == 'macOS'
         run: |
-          name="DataWatch-$VER-${{ matrix.label }}"
-          mkdir -p "dist/$name"
-          cp target/${{ matrix.target }}/release/data-watch target/${{ matrix.target }}/release/data-watch-daemon "dist/$name/"
-          cp packaging/install.sh packaging/data-watch.desktop packaging/icon.png LICENSE README.md "dist/$name/"
-          chmod +x "dist/$name/install.sh"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          base="DataWatch-$VER-${{ matrix.label }}"
+          bin=target/${{ matrix.target }}/release
+          root="$RUNNER_TEMP/pkgroot"
+          app="$root/Applications/Data Watch.app/Contents"
+          mkdir -p "$app/MacOS" "$app/Resources" "$root/usr/local/bin" dist
+          cp "$bin/data-watch" "$app/MacOS/"
+          cp "$bin/data-watch-daemon" "$root/usr/local/bin/"
+          install -m 755 ci/packaging/macos-uninstall.sh "$root/usr/local/bin/data-watch-uninstall"
+          sed "s/@VER@/$VER/g" ci/packaging/macos-Info.plist > "$app/Info.plist"
+          set="$RUNNER_TEMP/AppIcon.iconset"
+          mkdir -p "$set"
+          for s in 16 32 128 256; do sips -z $s $s ci/packaging/icon.png --out "$set/icon_${s}x${s}.png" >/dev/null; done
+          for s in 16 32 128; do d=$((s*2)); sips -z $d $d ci/packaging/icon.png --out "$set/icon_${s}x${s}@2x.png" >/dev/null; done
+          iconutil -c icns "$set" -o "$app/Resources/AppIcon.icns"
+          chmod 755 ci/packaging/macos-scripts/postinstall
+          pkgbuild --analyze --root "$root" "$RUNNER_TEMP/comp.plist"
+          plutil -replace 0.BundleIsRelocatable -bool NO "$RUNNER_TEMP/comp.plist" || true
+          pkgbuild --root "$root" --component-plist "$RUNNER_TEMP/comp.plist" \
+            --scripts ci/packaging/macos-scripts \
+            --identifier io.github.muh-asad-habib.datawatch --version "$VER" \
+            --install-location / "dist/$base.pkg"
       - uses: softprops/action-gh-release@v2
         with:
-          name: Data Watch ${{ github.ref_name }}
+          tag_name: ${{ env.TAG }}
+          name: Data Watch ${{ env.TAG }}
           body: |
             ## ⬇️ Download
 
             | System | File |
             |---|---|
-            | 🪟 **Windows 10/11** (64-bit) | [DataWatch-${{ env.VER }}-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Windows-x64-Setup.exe) |
-            | 🐧 **Ubuntu / Debian / Mint / Pop!_OS** (64-bit) | [DataWatch-${{ env.VER }}-Linux-x64.deb](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.deb) |
-            | 🐧 **Fedora / openSUSE / RHEL** (64-bit) | [DataWatch-${{ env.VER }}-Linux-x64.rpm](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) |
-            | 🐧 **Linux ARM64 .deb** (Raspberry Pi OS, ARM laptops) | [DataWatch-${{ env.VER }}-Linux-ARM64.deb](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.deb) |
-            | 🐧 **Linux ARM64 .rpm** | [DataWatch-${{ env.VER }}-Linux-ARM64.rpm](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
-            | 🍎 **macOS Apple Silicon** (M1/M2/M3/M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) |
-            | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
+            | 🪟 **Windows 10/11** (64-bit) | [DataWatch-${{ env.VER }}-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Windows-x64-Setup.exe) |
+            | 🍎 **macOS Apple Silicon** (M1–M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.pkg](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.pkg) |
+            | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.pkg](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.pkg) |
+            | 🐧 **Ubuntu / Debian / Mint / Pop!_OS / Zorin / elementary** | [x64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.deb) · [ARM64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.deb) |
+            | 🐧 **Fedora / openSUSE / RHEL / Rocky / AlmaLinux** | [x64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) · [ARM64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
+            | 🐧 **Arch / Manjaro / EndeavourOS** | [x64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.pkg.tar.zst) · [ARM64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.pkg.tar.zst) |
+            | 🐧 **Other Linux** (any distro with systemd) | [x64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.run) · [ARM64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.run) |
 
             **Windows:** run the setup and allow admin once.
-            **Linux:** open the `.deb`/`.rpm` in your software center, or `sudo apt install ./DataWatch-*.deb` / `sudo dnf install ./DataWatch-*.rpm`. The service starts automatically.
-            **macOS:** `tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh`
+            **macOS:** open the `.pkg`. If macOS blocks it: right-click → *Open*, or *System Settings → Privacy & Security → Open Anyway*.
+            **Linux:** open the file in your software center, or:
+            `sudo apt install ./DataWatch-*.deb` · `sudo dnf install ./DataWatch-*.rpm` · `sudo pacman -U DataWatch-*.pkg.tar.zst` · `sudo sh DataWatch-*.run`
 
-            Not sure which Mac you have?  → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
+            Not sure which Mac you have? → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
 
             See the [README](https://github.com/${{ github.repository }}#readme) for details.
           files: |
             dist/*.exe
-            dist/*.tar.gz
+            dist/*.pkg
             dist/*.deb
             dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.run
+
+  cleanup:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove old .tar.gz downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for a in $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '\.tar\.gz$' || true); do
+            gh release delete-asset "$TAG" "$a" -R "$GITHUB_REPOSITORY" -y
+          done

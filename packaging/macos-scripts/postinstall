@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs as root after the .pkg is installed or upgraded.
+mkdir -p /usr/local/bin
+ln -sf "/Applications/Data Watch.app/Contents/MacOS/data-watch" /usr/local/bin/data-watch
+/usr/local/bin/data-watch-daemon install || true
+exit 0

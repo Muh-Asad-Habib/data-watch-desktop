@@ -13,10 +13,10 @@ depends:
 recommends:
   - vnstat
 contents:
-  - src: ${BIN_DIR}/data-watch
+  - src: bin/data-watch
     dst: /usr/bin/data-watch
     file_info: { mode: 0755 }
-  - src: ${BIN_DIR}/data-watch-daemon
+  - src: bin/data-watch-daemon
     dst: /usr/bin/data-watch-daemon
     file_info: { mode: 0755 }
   - src: packaging/data-watch.desktop
