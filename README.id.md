@@ -19,7 +19,7 @@
 
 <a href="https://github.com/Muh-Asad-Habib/data-watch-desktop/releases/latest"><img alt="Unduh" src="https://img.shields.io/badge/Unduh-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-2F6BFF?style=for-the-badge&logo=github&logoColor=white" height="44"></a>
 
-<sub>Pendamping desktop untuk <a href="https://github.com/Muh-Asad-Habib/data-usage-widget">Data Watch untuk Android</a>.</sub>
+<sub>Pendamping desktop untuk <a href="https://github.com/Muh-Asad-Habib/data-usage-widget/blob/main/README.id.md">Data Watch untuk Android</a>.</sub>
 
 </div>
 
