@@ -85,6 +85,8 @@ jobs:
           cp bin/data-watch bin/data-watch-daemon packaging/install.sh packaging/data-watch.desktop packaging/icon.png LICENSE "$RUNNER_TEMP/run/"
           chmod +x "$RUNNER_TEMP/run/install.sh"
           makeself --nox11 --quiet "$RUNNER_TEMP/run" "$dist/$base.run" "Data Watch $VER" ./install.sh
+          mv "$RUNNER_TEMP/run" "$RUNNER_TEMP/$base"
+          tar -C "$RUNNER_TEMP" -czf "$dist/$base.tar.gz" "$base"
       - name: Package (macOS .pkg)
         if: runner.os == 'macOS'
         run: |
@@ -109,6 +111,10 @@ jobs:
             --scripts ci/packaging/macos-scripts \
             --identifier io.github.muh-asad-habib.datawatch --version "$VER" \
             --install-location / "dist/$base.pkg"
+          mkdir -p "$RUNNER_TEMP/$base"
+          cp "$bin/data-watch" "$bin/data-watch-daemon" ci/packaging/install.sh LICENSE "$RUNNER_TEMP/$base/"
+          chmod +x "$RUNNER_TEMP/$base/install.sh"
+          tar -C "$RUNNER_TEMP" -czf "dist/$base.tar.gz" "$base"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
@@ -123,14 +129,14 @@ jobs:
             | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.pkg](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.pkg) |
             | 🐧 **Ubuntu / Debian / Mint / Pop!_OS / Zorin / elementary** | [x64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.deb) · [ARM64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.deb) |
             | 🐧 **Fedora / openSUSE / RHEL / Rocky / AlmaLinux** | [x64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) · [ARM64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
-            | 🐧 **Arch / Manjaro / EndeavourOS** | [x64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.pkg.tar.zst) · [ARM64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.pkg.tar.zst) |
+            | 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | [x64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.pkg.tar.zst) · [ARM64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.pkg.tar.zst) |
             | 🐧 **Other Linux** (any distro with systemd) | [x64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.run) · [ARM64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.run) |
-
+                        | 📦 **Manual install** (`.tar.gz`, if the installers above don't work) | Linux [x64](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) · [ARM64](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) · macOS [Apple Silicon](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) · [Intel](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
             **Windows:** run the setup and allow admin once.
             **macOS:** open the `.pkg`. If macOS blocks it: right-click → *Open*, or *System Settings → Privacy & Security → Open Anyway*.
             **Linux:** open the file in your software center, or:
             `sudo apt install ./DataWatch-*.deb` · `sudo dnf install ./DataWatch-*.rpm` · `sudo pacman -U DataWatch-*.pkg.tar.zst` · `sudo sh DataWatch-*.run`
-
+                        **Manual (.tar.gz):** `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` (remove: `sudo ./install.sh --uninstall`)
             Not sure which Mac you have? → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
 
             See the [README](https://github.com/${{ github.repository }}#readme) for details.
@@ -141,15 +147,4 @@ jobs:
             dist/*.rpm
             dist/*.pkg.tar.zst
             dist/*.run
-
-  cleanup:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Remove old .tar.gz downloads
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for a in $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '\.tar\.gz$' || true); do
-            gh release delete-asset "$TAG" "$a" -R "$GITHUB_REPOSITORY" -y
-          done
+            dist/*.tar.gz

@@ -27,7 +27,7 @@
 
 ## What's new in v0.3.0
 
-- **Clear downloads per system:** Windows setup, macOS `.pkg` installer (Apple Silicon and Intel) and ready-to-install Linux packages for Debian/Ubuntu, Fedora/openSUSE, Arch and any other distro (x64 and ARM64).
+- **Clear downloads per system:** Windows setup, macOS `.pkg` installer (Apple Silicon and Intel) and ready-to-install Linux packages for Debian/Ubuntu, Fedora/openSUSE, Arch/CachyOS and any other distro (x64 and ARM64), plus `.tar.gz` archives for manual install.
 - **Sharper app icons** (48 px), with a fallback to the app's main program, and neat icons for *System* and *Other*.
 - **Nothing cut off:** network labels such as *Tethering/Cellular* now fit.
 - **Windows installer fixed** (it was missing from v0.2.0).
@@ -85,12 +85,13 @@ Pick the file for your system from [**Releases**](../../releases/latest):
 | 🍎 **macOS Intel** | `…-macOS-Intel.pkg` | Open it and follow the installer. |
 | 🐧 **Ubuntu / Debian / Mint / Pop!_OS / Zorin** | `…-Linux-x64.deb` | Open it, or `sudo apt install ./DataWatch-*.deb` |
 | 🐧 **Fedora / openSUSE / RHEL / Rocky** | `…-Linux-x64.rpm` | Open it, or `sudo dnf install ./DataWatch-*.rpm` |
-| 🐧 **Arch / Manjaro / EndeavourOS** | `…-Linux-x64.pkg.tar.zst` | `sudo pacman -U DataWatch-*.pkg.tar.zst` |
+| 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | `…-Linux-x64.pkg.tar.zst` | `sudo pacman -U DataWatch-*.pkg.tar.zst` |
 | 🐧 **Other Linux** (any distro with systemd) | `…-Linux-x64.run` | `sudo sh DataWatch-*.run` |
+| 📦 **Manual install** (Linux or macOS, if the files above don't work) | `…-Linux-x64.tar.gz` / `…-macOS-*.tar.gz` | `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` |
 
 Every Linux file also comes as **ARM64** (Raspberry Pi 4/5, ARM laptops). The background service starts by itself after install.
 
-Uninstall: Windows from *Apps & features* · macOS `sudo data-watch-uninstall` · Linux `sudo apt remove data-watch`, `sudo dnf remove data-watch`, `sudo pacman -R data-watch` or `sudo sh DataWatch-*.run -- --uninstall`.
+Uninstall: Windows from *Apps & features* · macOS `sudo data-watch-uninstall` · Linux `sudo apt remove data-watch`, `sudo dnf remove data-watch`, `sudo pacman -R data-watch` or `sudo sh DataWatch-*.run -- --uninstall` · manual install `sudo ./install.sh --uninstall` (from the extracted folder).
 
 > [!TIP]
 > macOS blocks the `.pkg` the first time? Right-click it → *Open*, or *System Settings → Privacy & Security → Open Anyway*.<br>

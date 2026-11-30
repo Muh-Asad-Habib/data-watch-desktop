@@ -27,7 +27,7 @@
 
 ## Yang baru di v0.3.0
 
-- **Unduhan jelas per sistem:** Windows, Linux (x64 dan ARM64) dan macOS (Apple Silicon dan Intel), masing-masing dengan nama file sendiri.
+- **Unduhan jelas per sistem:** setup Windows, installer `.pkg` macOS (Apple Silicon dan Intel) dan paket Linux siap pasang untuk Debian/Ubuntu, Fedora/openSUSE, Arch/CachyOS dan distro lain (x64 dan ARM64), plus arsip `.tar.gz` untuk pasang manual.
 - **Ikon aplikasi lebih tajam** (48 px), dengan cadangan dari program utama aplikasi, serta ikon rapi untuk *Sistem* dan *Lainnya*.
 - **Tidak ada yang terpotong:** label jaringan seperti *Tethering/Seluler* kini muat.
 - **Installer Windows diperbaiki** (tidak ada di v0.2.0).
@@ -80,21 +80,21 @@ Pilih file sesuai sistem Anda di [**Releases**](../../releases/latest):
 
 | Sistem | File | Pasang |
 |---|---|---|
-| 🪟 **Windows 10/11** (64-bit) | `DataWatch-x.y.z-Windows-x64-Setup.exe` | Jalankan dan izinkan admin sekali. |
-| 🐧 **Linux** (PC 64-bit) | `DataWatch-x.y.z-Linux-x64.tar.gz` | lihat di bawah |
-| 🐧 **Linux ARM64** (Raspberry Pi 4/5, laptop ARM) | `DataWatch-x.y.z-Linux-ARM64.tar.gz` | lihat di bawah |
-| 🍎 **macOS Apple Silicon** (M1–M4) | `DataWatch-x.y.z-macOS-AppleSilicon.tar.gz` | lihat di bawah |
-| 🍎 **macOS Intel** | `DataWatch-x.y.z-macOS-Intel.tar.gz` | lihat di bawah |
+| 🪟 **Windows 10/11** (64-bit) | `…-Windows-x64-Setup.exe` | Jalankan dan izinkan admin sekali. |
+| 🍎 **macOS Apple Silicon** (M1–M4) | `…-macOS-AppleSilicon.pkg` | Buka dan ikuti installer. |
+| 🍎 **macOS Intel** | `…-macOS-Intel.pkg` | Buka dan ikuti installer. |
+| 🐧 **Ubuntu / Debian / Mint / Pop!_OS / Zorin** | `…-Linux-x64.deb` | Buka, atau `sudo apt install ./DataWatch-*.deb` |
+| 🐧 **Fedora / openSUSE / RHEL / Rocky** | `…-Linux-x64.rpm` | Buka, atau `sudo dnf install ./DataWatch-*.rpm` |
+| 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | `…-Linux-x64.pkg.tar.zst` | `sudo pacman -U DataWatch-*.pkg.tar.zst` |
+| 🐧 **Linux lain** (distro apa pun dengan systemd) | `…-Linux-x64.run` | `sudo sh DataWatch-*.run` |
+| 📦 **Pasang manual** (Linux atau macOS, jika file di atas tidak bisa) | `…-Linux-x64.tar.gz` / `…-macOS-*.tar.gz` | `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` |
 
-Linux dan macOS:
+Semua file Linux juga tersedia untuk **ARM64** (Raspberry Pi 4/5, laptop ARM). Service latar berjalan sendiri setelah dipasang.
 
-```sh
-tar xzf DataWatch-*.tar.gz && cd DataWatch-* && sudo ./install.sh
-```
-
-Hapus dengan `sudo ./install.sh --uninstall`, atau di Windows lewat *Aplikasi & fitur*.
+Hapus: Windows lewat *Aplikasi & fitur* · macOS `sudo data-watch-uninstall` · Linux `sudo apt remove data-watch`, `sudo dnf remove data-watch`, `sudo pacman -R data-watch` atau `sudo sh DataWatch-*.run -- --uninstall` · pasang manual `sudo ./install.sh --uninstall` (dari folder hasil ekstrak).
 
 > [!TIP]
+> macOS memblokir `.pkg` saat pertama dibuka? Klik kanan → *Buka*, atau *Pengaturan Sistem → Privasi & Keamanan → Tetap Buka*.<br>
 > Tidak tahu jenis Mac Anda? Buka  → *Tentang Mac Ini*: **Chip** berarti Apple Silicon, **Prosesor … Intel** berarti Intel.<br>
 > Di Linux, pasang **vnStat** (`sudo apt install vnstat`) agar riwayat lama ikut diimpor.
 
