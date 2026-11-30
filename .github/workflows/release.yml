@@ -184,6 +184,77 @@ jobs:
             Not sure which Mac you have? → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
 
             See the [README](https://github.com/${{ github.repository }}#readme) for details.
+
+            ---
+
+            <details>
+            <summary>🇮🇩 <b>Bahasa Indonesia</b></summary>
+
+            ## ⬇️ Unduh
+
+            | Sistem | File |
+            |---|---|
+            | 🪟 **Windows 10/11** (64-bit) | [DataWatch-${{ env.VER }}-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Windows-x64-Setup.exe) |
+            | 🍎 **macOS Apple Silicon** (M1–M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.pkg](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.pkg) |
+            | 🍎 **macOS Intel** | [DataWatch-${{ env.VER }}-macOS-Intel.pkg](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.pkg) |
+            | 🐧 **Ubuntu / Debian / Mint / Pop!_OS / Zorin / elementary** | [x64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.deb) · [ARM64 .deb](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.deb) |
+            | 🐧 **Fedora / openSUSE / RHEL / Rocky / AlmaLinux** | [x64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) · [ARM64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
+            | 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | [x64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.pkg.tar.zst) · [ARM64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.pkg.tar.zst) |
+            | 🐧 **Linux lain** (distro apa pun dengan systemd) | [x64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.run) · [ARM64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.run) |
+
+            **Windows:** jalankan setup dan izinkan admin sekali.
+            **macOS:** buka file `.pkg`. Jika diblokir macOS: klik kanan → *Buka*, atau *Pengaturan Sistem → Privasi & Keamanan → Tetap Buka*.
+            **Linux:** buka file di pusat perangkat lunak, atau:
+            `sudo apt install ./DataWatch-*.deb` · `sudo dnf install ./DataWatch-*.rpm` · `sudo pacman -U DataWatch-*.pkg.tar.zst` · `sudo sh DataWatch-*.run`
+
+            ### 📦 Pasang manual (`.tar.gz`)
+
+            Hanya jika installer di atas tidak bisa. Buka sesuai sistem Anda:
+
+            <details>
+            <summary>🐧 <b>Linux</b> (distro apa pun dengan systemd)</summary>
+
+            | CPU | File |
+            |---|---|
+            | x64 (kebanyakan PC dan laptop) | [DataWatch-${{ env.VER }}-Linux-x64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) |
+            | ARM64 (Raspberry Pi 4/5, laptop ARM) | [DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) |
+
+            ```sh
+            tar xzf DataWatch-*-Linux-*.tar.gz
+            cd DataWatch-*/
+            sudo ./install.sh
+            ```
+
+            Buka dari menu aplikasi atau dengan `data-watch`. Hapus: `sudo ./install.sh --uninstall`
+            </details>
+
+            <details>
+            <summary>🍎 <b>macOS</b></summary>
+
+            | Mac | File |
+            |---|---|
+            | Apple Silicon (M1–M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) |
+            | Intel | [DataWatch-${{ env.VER }}-macOS-Intel.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
+
+            ```sh
+            tar xzf DataWatch-*-macOS-*.tar.gz
+            cd DataWatch-*/
+            sudo ./install.sh
+            ```
+
+            Buka dengan `data-watch` di Terminal. Hapus: `sudo ./install.sh --uninstall`
+            </details>
+
+            <details>
+            <summary>🪟 <b>Windows</b></summary>
+
+            Pakai Setup `.exe` di atas; tidak perlu arsip manual.
+            </details>
+
+            Tidak tahu jenis Mac Anda? →  *Tentang Mac Ini*: *Chip* = Apple Silicon, *Prosesor (Intel)* = Intel.
+
+            Lihat [README Bahasa Indonesia](https://github.com/${{ github.repository }}/blob/main/README.id.md) untuk detail.
+            </details>
           files: |
             dist/*.exe
             dist/*.pkg
