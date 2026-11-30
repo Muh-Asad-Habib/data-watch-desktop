@@ -790,7 +790,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "data-watch"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "data-watch-daemon"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "dw-collector",
@@ -953,7 +953,7 @@ checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 
 [[package]]
 name = "dw-collector"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "dw-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "rusqlite",
@@ -977,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "dw-ipc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "dw-core",

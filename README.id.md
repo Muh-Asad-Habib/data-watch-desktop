@@ -25,12 +25,22 @@
 
 ---
 
-## Yang baru di v0.3.0
+## Yang baru di v0.4.0
+
+- **Dashboard didesain ulang:** palet warna lebih kalem diambil dari logo, dengan tema terang dan gelap yang serasi.
+- **Tampilan pemakaian lebih jelas:** grafik unduh/unggah bertumpuk dengan tooltip, kartu sama besar, efek arahkan/tekan mouse lebih halus.
+- **Halaman Tentang lebih bagus** dengan lencana Slint lebih kecil.
+- **Label tethering diperbaiki:** chip *Tethering/Seluler* kini tampil benar.
+- Tetap ringan: pemakaian RAM dan penyimpanan tetap kecil.
+
+<details>
+<summary><b>v0.3.0</b></summary>
 
 - **Unduhan jelas per sistem:** setup Windows, installer `.pkg` macOS (Apple Silicon dan Intel) dan paket Linux siap pasang untuk Debian/Ubuntu, Fedora/openSUSE, Arch/CachyOS dan distro lain (x64 dan ARM64), plus arsip `.tar.gz` untuk pasang manual.
 - **Ikon aplikasi lebih tajam** (48 px), dengan cadangan dari program utama aplikasi, serta ikon rapi untuk *Sistem* dan *Lainnya*.
 - **Tidak ada yang terpotong:** label jaringan seperti *Tethering/Seluler* kini muat.
 - **Installer Windows diperbaiki** (tidak ada di v0.2.0).
+</details>
 
 <details>
 <summary><b>v0.2.0</b></summary>

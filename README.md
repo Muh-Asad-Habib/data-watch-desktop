@@ -25,12 +25,22 @@
 
 ---
 
-## What's new in v0.3.0
+## What's new in v0.4.0
+
+- **Redesigned dashboard:** calmer colour palette taken from the logo, with matching light and dark themes.
+- **Clearer usage view:** stacked download/upload chart with tooltips, equal-sized cards and smoother hover/press effects.
+- **Better About page** with a smaller Slint badge.
+- **Tethering label fixed:** the *Tethering/Cellular* chip now shows correctly.
+- Still light: same low RAM and disk use.
+
+<details>
+<summary><b>v0.3.0</b></summary>
 
 - **Clear downloads per system:** Windows setup, macOS `.pkg` installer (Apple Silicon and Intel) and ready-to-install Linux packages for Debian/Ubuntu, Fedora/openSUSE, Arch/CachyOS and any other distro (x64 and ARM64), plus `.tar.gz` archives for manual install.
 - **Sharper app icons** (48 px), with a fallback to the app's main program, and neat icons for *System* and *Other*.
 - **Nothing cut off:** network labels such as *Tethering/Cellular* now fit.
 - **Windows installer fixed** (it was missing from v0.2.0).
+</details>
 
 <details>
 <summary><b>v0.2.0</b></summary>
