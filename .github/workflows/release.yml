@@ -131,12 +131,56 @@ jobs:
             | 🐧 **Fedora / openSUSE / RHEL / Rocky / AlmaLinux** | [x64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.rpm) · [ARM64 .rpm](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.rpm) |
             | 🐧 **Arch / CachyOS / Manjaro / EndeavourOS / Garuda** | [x64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.pkg.tar.zst) · [ARM64 .pkg.tar.zst](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.pkg.tar.zst) |
             | 🐧 **Other Linux** (any distro with systemd) | [x64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.run) · [ARM64 .run](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.run) |
-                        | 📦 **Manual install** (`.tar.gz`, if the installers above don't work) | Linux [x64](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) · [ARM64](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) · macOS [Apple Silicon](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) · [Intel](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
+
             **Windows:** run the setup and allow admin once.
             **macOS:** open the `.pkg`. If macOS blocks it: right-click → *Open*, or *System Settings → Privacy & Security → Open Anyway*.
             **Linux:** open the file in your software center, or:
             `sudo apt install ./DataWatch-*.deb` · `sudo dnf install ./DataWatch-*.rpm` · `sudo pacman -U DataWatch-*.pkg.tar.zst` · `sudo sh DataWatch-*.run`
-                        **Manual (.tar.gz):** `tar xzf DataWatch-*.tar.gz && cd DataWatch-*/ && sudo ./install.sh` (remove: `sudo ./install.sh --uninstall`)
+
+            ### 📦 Manual install (`.tar.gz`)
+
+            Only if the installers above don't work. Pick your system:
+
+            <details>
+            <summary>🐧 <b>Linux</b> (any distro with systemd)</summary>
+
+            | CPU | File |
+            |---|---|
+            | x64 (most PCs and laptops) | [DataWatch-${{ env.VER }}-Linux-x64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-x64.tar.gz) |
+            | ARM64 (Raspberry Pi 4/5, ARM laptops) | [DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-Linux-ARM64.tar.gz) |
+
+            ```sh
+            tar xzf DataWatch-*-Linux-*.tar.gz
+            cd DataWatch-*/
+            sudo ./install.sh
+            ```
+
+            Start it from the app menu or with `data-watch`. Remove: `sudo ./install.sh --uninstall`
+            </details>
+
+            <details>
+            <summary>🍎 <b>macOS</b></summary>
+
+            | Mac | File |
+            |---|---|
+            | Apple Silicon (M1–M4) | [DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-AppleSilicon.tar.gz) |
+            | Intel | [DataWatch-${{ env.VER }}-macOS-Intel.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/DataWatch-${{ env.VER }}-macOS-Intel.tar.gz) |
+
+            ```sh
+            tar xzf DataWatch-*-macOS-*.tar.gz
+            cd DataWatch-*/
+            sudo ./install.sh
+            ```
+
+            Start it with `data-watch` in Terminal. Remove: `sudo ./install.sh --uninstall`
+            </details>
+
+            <details>
+            <summary>🪟 <b>Windows</b></summary>
+
+            Use the Setup `.exe` above; no manual archive is needed.
+            </details>
+
             Not sure which Mac you have? → About This Mac: *Chip* = Apple Silicon, *Processor (Intel)* = Intel.
 
             See the [README](https://github.com/${{ github.repository }}#readme) for details.
