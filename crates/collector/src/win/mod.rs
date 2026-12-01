@@ -39,6 +39,8 @@ struct Shared {
 
 struct EtwSource {
     shared: Arc<Shared>,
+    /// Shared hotspot interface -> last `(in, out)` octet counters.
+    hosted: HashMap<u32, (u64, u64)>,
     _trace: UserTrace,
 }
 
@@ -57,7 +59,7 @@ pub fn start() -> Result<Box<dyn FlowSource>> {
         .start_and_process()
         .map_err(|e| anyhow::anyhow!("{e:?}"))
         .context("cannot start ETW session (run as administrator)")?;
-    Ok(Box::new(EtwSource { shared, _trace: trace }))
+    Ok(Box::new(EtwSource { shared, hosted: HashMap::new(), _trace: trace }))
 }
 
 fn on_event(shared: &Shared, rec: &EventRecord, sl: &SchemaLocator) {
@@ -130,6 +132,30 @@ impl FlowSource for EtwSource {
         }
         // Forget PIDs idle for a while so a reused PID gets re-resolved.
         apps.retain(|_, (_, seen)| now.duration_since(*seen) < Duration::from_secs(120));
+        drop(apps);
+        out.extend(hosted_deltas(&mut self.hosted, ifaces));
         Ok(out)
     }
+}
+
+/// Traffic of devices joined to the hotspot this PC shares. Seen from the
+/// adapter, what it sends out is what the clients download.
+fn hosted_deltas(prev: &mut HashMap<u32, (u64, u64)>, ifaces: &[Iface]) -> Vec<FlowDelta> {
+    let mut out = Vec::new();
+    let mut seen = HashMap::new();
+    for i in ifaces {
+        if !i.network.as_ref().is_some_and(|n| n.id.starts_with("share:")) {
+            continue;
+        }
+        let Some(cur) = net::if_octets(i.index) else { continue };
+        seen.insert(i.index, cur);
+        if let Some(&(pin, pout)) = prev.get(&i.index) {
+            let (rx, tx) = (cur.1.saturating_sub(pout), cur.0.saturating_sub(pin));
+            if rx + tx > 0 {
+                out.push(FlowDelta { app: AppId::hotspot_clients(), iface: Some(i.index), rx, tx });
+            }
+        }
+    }
+    *prev = seen;
+    out
 }

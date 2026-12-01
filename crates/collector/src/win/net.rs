@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use dw_core::{NetKind, NetworkInfo};
+use dw_core::{NetKind, NetworkInfo, WifiHints};
 use windows::core::GUID;
 use windows::Win32::Foundation::{HANDLE, WIN32_ERROR};
 use windows::Win32::NetworkManagement::IpHelper::*;
@@ -22,13 +22,31 @@ const IF_TYPE_TUNNEL: u32 = 131;
 const IF_TYPE_WWANPP: u32 = 243;
 const IF_TYPE_WWANPP2: u32 = 244;
 
+/// Adapter descriptions of phone tethering (USB RNDIS/NCM, iPhone USB, Bluetooth PAN).
+pub fn is_tether_desc(desc: &str) -> bool {
+    let d = desc.to_lowercase();
+    [
+        "remote ndis", "rndis", "ncm", "apple mobile device ethernet", "iphone", "android", "personal area network",
+        "samsung mobile usb", "usb tethering", "mobile broadband",
+    ]
+    .iter()
+    .any(|w| d.contains(w))
+}
+
+/// The virtual adapter Windows Mobile Hotspot / hosted network shares the connection on.
+pub fn is_hosted_ap_desc(desc: &str) -> bool {
+    let d = desc.to_lowercase();
+    d.contains("wi-fi direct virtual adapter") || d.contains("hosted network virtual adapter")
+}
+
 pub fn interfaces() -> Vec<Iface> {
     let ssids = wifi_ssids();
     let neighbours = gateway_macs();
+    let metered = metered_adapters();
     let default = default_index();
     let mut out = Vec::new();
     for a in adapters() {
-        let network = classify(&a, &ssids, &neighbours);
+        let network = classify(&a, &ssids, &neighbours, &metered);
         out.push(Iface {
             index: a.index,
             name: a.friendly.clone(),
@@ -51,13 +69,26 @@ struct Adapter {
     gateway: Option<IpAddr>,
 }
 
-fn classify(a: &Adapter, ssids: &HashMap<String, String>, macs: &HashMap<(u32, IpAddr), String>) -> Option<NetworkInfo> {
+fn classify(
+    a: &Adapter,
+    ssids: &HashMap<String, String>,
+    macs: &HashMap<(u32, IpAddr), String>,
+    metered: &HashMap<String, bool>,
+) -> Option<NetworkInfo> {
     let d = a.description.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| d.contains(w));
+    if is_hosted_ap_desc(&a.description) {
+        // Shares this machine's connection: no gateway of its own, only an address.
+        return (a.gateway.is_none() && !a.addrs.is_empty()).then(|| NetworkInfo::shared(&a.friendly));
+    }
+    let gw_ip = a.gateway.map(|g| g.to_string());
+    let gw_mac = a.gateway.and_then(|g| macs.get(&(a.index, g)));
     let kind = if a.if_type == IF_TYPE_WIFI {
         NetKind::Wifi
     } else if matches!(a.if_type, IF_TYPE_WWANPP | IF_TYPE_WWANPP2)
-        || has(&["remote ndis", "rndis", "ncm", "apple mobile device ethernet", "iphone", "android", "personal area network"])
+        || is_tether_desc(&a.description)
+        // iPhone USB tethering keeps its hotspot gateway address.
+        || gw_ip.as_deref() == Some("172.20.10.1")
     {
         NetKind::Cellular
     } else if matches!(a.if_type, IF_TYPE_PROP_VIRTUAL | IF_TYPE_TUNNEL | IF_TYPE_PPP)
@@ -78,16 +109,30 @@ fn classify(a: &Adapter, ssids: &HashMap<String, String>, macs: &HashMap<(u32, I
     }
     let suffix = (!a.dns_suffix.is_empty()).then_some(a.dns_suffix.as_str());
     Some(match kind {
-        NetKind::Wifi => NetworkInfo::wifi(ssids.get(&a.guid).map(String::as_str)),
-        NetKind::Ethernet => {
-            let mac = a.gateway.and_then(|g| macs.get(&(a.index, g)));
-            NetworkInfo::ethernet(mac.map(String::as_str), suffix, &a.friendly)
-        }
+        NetKind::Wifi => NetworkInfo::wifi_from(&WifiHints {
+            ssid: ssids.get(&a.guid).map(String::as_str),
+            gateway_mac: gw_mac.map(String::as_str),
+            gateway_ip: gw_ip.as_deref(),
+            // Windows marks Android hotspots (DHCP ANDROID_METERED) as metered by itself.
+            metered: metered.get(&a.guid).copied().unwrap_or(false),
+            vendor_phone: false,
+        }),
+        NetKind::Ethernet => NetworkInfo::ethernet(gw_mac.map(String::as_str), suffix, &a.friendly),
         k => NetworkInfo::simple(k, &a.friendly),
     })
 }
 
 fn adapters() -> Vec<Adapter> {
+    list_adapters(true)
+}
+
+/// Adapter GUID -> friendly name of every tethering adapter, connected or not
+/// (history covers phones that are unplugged now).
+pub fn tether_adapters() -> HashMap<String, String> {
+    list_adapters(false).into_iter().filter(|a| is_tether_desc(&a.description)).map(|a| (a.guid, a.friendly)).collect()
+}
+
+fn list_adapters(up_only: bool) -> Vec<Adapter> {
     let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut size: u32 = 16 * 1024;
     let mut buf: Vec<u64>;
@@ -107,7 +152,7 @@ fn adapters() -> Vec<Adapter> {
     unsafe {
         while let Some(a) = p.as_ref() {
             p = a.Next;
-            if a.OperStatus != IfOperStatusUp || a.IfType == IF_TYPE_LOOPBACK {
+            if (up_only && a.OperStatus != IfOperStatusUp) || a.IfType == IF_TYPE_LOOPBACK {
                 continue;
             }
             let mut addrs = Vec::new();
@@ -159,7 +204,7 @@ unsafe fn sockaddr_ip(sa: *const SOCKADDR) -> Option<IpAddr> {
     }
 }
 
-fn guid_string(g: &GUID) -> String {
+pub fn guid_string(g: &GUID) -> String {
     format!(
         "{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
         g.data1, g.data2, g.data3, g.data4[0], g.data4[1], g.data4[2], g.data4[3], g.data4[4], g.data4[5], g.data4[6], g.data4[7]
@@ -246,6 +291,27 @@ fn gateway_macs() -> HashMap<(u32, IpAddr), String> {
     out
 }
 
+/// Adapter GUID (uppercase, no braces) -> connection is metered (fixed or variable cost).
+fn metered_adapters() -> HashMap<String, bool> {
+    use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
+    let mut out = HashMap::new();
+    let Ok(profiles) = NetworkInformation::GetConnectionProfiles() else { return out };
+    for p in profiles {
+        let Ok(id) = p.NetworkAdapter().and_then(|a| a.NetworkAdapterId()) else { continue };
+        let cost = p.GetConnectionCost().and_then(|c| c.NetworkCostType()).unwrap_or(NetworkCostType::Unknown);
+        let m = cost == NetworkCostType::Fixed || cost == NetworkCostType::Variable;
+        *out.entry(guid_string(&id)).or_insert(false) |= m;
+    }
+    out
+}
+
+/// Interface octet counters `(in, out)`; used for the shared hotspot whose
+/// forwarded traffic never reaches a local process.
+pub fn if_octets(index: u32) -> Option<(u64, u64)> {
+    let mut row = MIB_IF_ROW2 { InterfaceIndex: index, ..Default::default() };
+    (unsafe { GetIfEntry2(&mut row) } == WIN32_ERROR(0)).then_some((row.InOctets, row.OutOctets))
+}
+
 fn default_index() -> Option<u32> {
     let mut idx = 0u32;
     let dest = u32::from_ne_bytes([1, 1, 1, 1]);
@@ -254,6 +320,18 @@ fn default_index() -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tether_and_ap_descriptions() {
+        use super::{is_hosted_ap_desc, is_tether_desc};
+        assert!(is_tether_desc("Samsung Mobile USB Remote NDIS Network Device"));
+        assert!(is_tether_desc("UsbNcm Host Device"));
+        assert!(is_tether_desc("Bluetooth Device (Personal Area Network) #2"));
+        assert!(is_tether_desc("Apple Mobile Device Ethernet"));
+        assert!(!is_tether_desc("Realtek PCIe GbE Family Controller"));
+        assert!(!is_tether_desc("Intel(R) Wi-Fi 6 AX201 160MHz"));
+        assert!(is_hosted_ap_desc("Microsoft Wi-Fi Direct Virtual Adapter #2"));
+        assert!(!is_hosted_ap_desc("Intel(R) Wi-Fi 6 AX201 160MHz"));
+    }
     #[test]
     fn lists_interfaces() {
         let list = crate::interfaces();

@@ -12,7 +12,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 
 use anyhow::{bail, Result};
-use dw_core::{AppId, NetKind, NetworkInfo};
+use dw_core::{AppId, NetKind, NetworkInfo, WifiHints};
 
 use crate::unix::{if_addrs, run, unescape_ssid};
 use crate::{FlowDelta, FlowSource, Iface};
@@ -279,18 +279,39 @@ impl FlowSource for Linux {
         }
 
         // Interface counters minus what was attributed = UDP, QUIC and everything else.
+        // Traffic forwarded for hotspot clients also passes the upstream interface, so it is
+        // reported once as "Hotspot devices" and taken off the default interface's remainder.
         let mut prev = HashMap::new();
+        let mut hosted = (0u64, 0u64);
+        let mut rest = Vec::new();
         for i in ifaces.iter().filter(|i| i.network.is_some()) {
             let Some(cur) = iface_counters(&i.name) else { continue };
+            let shared = i.network.as_ref().is_some_and(|n| n.id.starts_with("share:"));
             if let (false, Some(p)) = (first, self.iface_prev.get(&i.name)) {
                 let (arx, atx) = attributed.get(&i.index).copied().unwrap_or_default();
                 let rx = cur.0.saturating_sub(p.0).saturating_sub(arx);
                 let tx = cur.1.saturating_sub(p.1).saturating_sub(atx);
-                if rx > 0 || tx > 0 {
-                    out.push(FlowDelta { app: AppId::other(), iface: Some(i.index), rx, tx });
+                if shared {
+                    // What the AP sends is what its clients download.
+                    hosted.0 += tx;
+                    hosted.1 += rx;
+                    if rx > 0 || tx > 0 {
+                        out.push(FlowDelta { app: AppId::hotspot_clients(), iface: Some(i.index), rx: tx, tx: rx });
+                    }
+                } else {
+                    rest.push((i.index, rx, tx));
                 }
             }
             prev.insert(i.name.clone(), cur);
+        }
+        for (idx, mut rx, mut tx) in rest {
+            if Some(idx) == default {
+                rx = rx.saturating_sub(hosted.0);
+                tx = tx.saturating_sub(hosted.1);
+            }
+            if rx > 0 || tx > 0 {
+                out.push(FlowDelta { app: AppId::other(), iface: Some(idx), rx, tx });
+            }
         }
         self.iface_prev = prev;
 
@@ -394,6 +415,31 @@ fn ssid(dev: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Metered {
+    No,
+    Yes,
+    Guessed,
+}
+
+/// `nmcli -g GENERAL.METERED`: "yes", "no", "yes (guessed)", "no (guessed)", "unknown".
+fn parse_metered(s: &str) -> Metered {
+    match s.trim() {
+        "yes (guessed)" => Metered::Guessed,
+        "yes" => Metered::Yes,
+        _ => Metered::No,
+    }
+}
+
+fn nm_metered(dev: &str) -> Metered {
+    run("nmcli", &["-t", "-g", "GENERAL.METERED", "device", "show", dev]).map(|s| parse_metered(&s)).unwrap_or(Metered::No)
+}
+
+/// True when the Wi-Fi interface runs as an access point (hostapd / NetworkManager hotspot).
+fn is_ap(dev: &str) -> bool {
+    run("iw", &["dev", dev, "info"]).is_some_and(|s| s.lines().any(|l| l.trim() == "type AP"))
+}
+
 fn dns_suffix() -> Option<String> {
     let t = fs::read_to_string("/etc/resolv.conf").ok()?;
     t.lines()
@@ -435,9 +481,23 @@ pub fn interfaces() -> Vec<Iface> {
         let gateway = r.gateways.get(&name).copied();
         let kind = kind_of(&name);
         let network = match kind {
+            Some(NetKind::Wifi) if gateway.is_none() && is_ap(&name) => Some(NetworkInfo::shared(&name)),
             Some(NetKind::Vpn) => Some(NetworkInfo::simple(NetKind::Vpn, &name)),
             _ if gateway.is_none() => None,
-            Some(NetKind::Wifi) => Some(NetworkInfo::wifi(ssid(&name).as_deref())),
+            Some(NetKind::Wifi) => {
+                let ssid = ssid(&name);
+                let mac = gateway.and_then(arp_mac);
+                let ip = gateway.map(|g| g.to_string());
+                let metered = nm_metered(&name);
+                Some(NetworkInfo::wifi_from(&WifiHints {
+                    ssid: ssid.as_deref(),
+                    gateway_mac: mac.as_deref(),
+                    gateway_ip: ip.as_deref(),
+                    metered: metered == Metered::Yes,
+                    // NetworkManager guesses "metered" from the Android DHCP vendor class.
+                    vendor_phone: metered == Metered::Guessed,
+                }))
+            }
             Some(NetKind::Ethernet) | None => {
                 // A virtual interface with a gateway is a bridge/bond carrying the real LAN.
                 let mac = gateway.and_then(arp_mac);
@@ -449,4 +509,17 @@ pub fn interfaces() -> Vec<Iface> {
         out.push(Iface { index, is_default: r.default.as_deref() == Some(name.as_str()), name, network, addrs });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_metered, Metered};
+
+    #[test]
+    fn nmcli_metered() {
+        assert_eq!(parse_metered("yes (guessed)\n"), Metered::Guessed);
+        assert_eq!(parse_metered("yes"), Metered::Yes);
+        assert_eq!(parse_metered("no (guessed)"), Metered::No);
+        assert_eq!(parse_metered("unknown"), Metered::No);
+    }
 }

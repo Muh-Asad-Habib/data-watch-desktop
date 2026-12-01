@@ -1,8 +1,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod config;
+mod demo;
 mod fmt;
 mod i18n;
+mod snapshot;
 mod sys;
 
 use std::cell::RefCell;
@@ -48,8 +50,7 @@ struct DashQuery {
 /// Plain (Send) data computed off the UI thread.
 struct Dash {
     total: Bytes,
-    peak: String,
-    peak_half: String,
+    chart: ChartInfo,
     kinds: Vec<KindRow>,
     bars: Vec<BarPoint>,
     top_apps: Vec<AppItem>,
@@ -125,14 +126,16 @@ fn range_for(index: i32, day_offset: i32) -> (Range, i64) {
     }
 }
 
+/// One clearly separate hue per kind (blue, green, orange, pink, purple, slate).
 fn kind_style(kind: NetKind, lang: i32) -> (&'static str, slint::Color) {
     let t = i18n::tr(lang);
     match kind {
-        NetKind::Wifi => ("Wi-Fi", slint::Color::from_rgb_u8(0x30, 0x78, 0xF0)),
-        NetKind::Ethernet => ("LAN", slint::Color::from_rgb_u8(0x1F, 0x9E, 0x8F)),
-        NetKind::Cellular => (t.cellular, slint::Color::from_rgb_u8(0xDC, 0x74, 0x33)),
-        NetKind::Vpn => ("VPN", slint::Color::from_rgb_u8(0x4A, 0x5F, 0xB0)),
-        NetKind::Other => (t.other, slint::Color::from_rgb_u8(0x8A, 0x94, 0xA6)),
+        NetKind::Wifi => ("Wi-Fi", slint::Color::from_rgb_u8(0x3B, 0x82, 0xF6)),
+        NetKind::Ethernet => ("LAN", slint::Color::from_rgb_u8(0x22, 0xC5, 0x5E)),
+        NetKind::Cellular => (t.cellular, slint::Color::from_rgb_u8(0xF9, 0x73, 0x16)),
+        NetKind::Hotspot => (t.hotspot, slint::Color::from_rgb_u8(0xEC, 0x48, 0x99)),
+        NetKind::Vpn => ("VPN", slint::Color::from_rgb_u8(0xA8, 0x55, 0xF7)),
+        NetKind::Other => (t.other, slint::Color::from_rgb_u8(0x94, 0xA3, 0xB8)),
     }
 }
 
@@ -141,6 +144,7 @@ fn net_glyph(kind: NetKind) -> &'static str {
         NetKind::Wifi => "wifi",
         NetKind::Ethernet => "lan",
         NetKind::Cellular => "cell",
+        NetKind::Hotspot => "hotspot",
         NetKind::Vpn => "lock",
         NetKind::Other => "globe",
     }
@@ -150,10 +154,100 @@ fn frac(v: u64, max: u64) -> f32 {
     if max == 0 { 0.0 } else { (v as f64 / max as f64) as f32 }
 }
 
+/// Percentage of `total`, e.g. "12%" or "<1%".
+fn share(v: u64, total: u64) -> String {
+    match (v, total) {
+        (0, _) | (_, 0) => String::new(),
+        _ => {
+            let p = v as f64 * 100.0 / total as f64;
+            if p < 1.0 { "<1%".into() } else { format!("{p:.0}%") }
+        }
+    }
+}
+
+/// Filled area under `vals` (0..=1) in a `n x 1000` view box, one unit per slot.
+fn area_path(vals: &[f32]) -> String {
+    if vals.is_empty() {
+        return String::new();
+    }
+    let y = |v: f32| 1000.0 - v.clamp(0.0, 1.0) * 1000.0;
+    let mut s = format!("M 0 1000 L 0 {:.1}", y(vals[0]));
+    for (i, v) in vals.iter().enumerate() {
+        s += &format!(" L {:.2} {:.1}", i as f32 + 0.5, y(*v));
+    }
+    s += &format!(" L {} {:.1} L {} 1000 Z", vals.len(), y(*vals.last().unwrap()), vals.len());
+    s
+}
+
+/// Polyline through the centre of every slot, same view box as [`area_path`].
+fn line_path(vals: &[f32]) -> String {
+    let mut s = String::new();
+    for (i, v) in vals.iter().enumerate() {
+        let cmd = if i == 0 { "M" } else { " L" };
+        s += &format!("{cmd} {:.2} {:.1}", i as f32 + 0.5, 1000.0 - v.clamp(0.0, 1.0) * 1000.0);
+    }
+    s
+}
+
+fn chart_info(series: &[dw_core::SeriesPoint], max: u64, rx_max: u64, tx_max: u64) -> ChartInfo {
+    let label = |v: u64| if v > 0 { fmt::bytes(v) } else { String::new() };
+    let active: Vec<_> = series.iter().filter(|p| p.bytes.total() > 0).collect();
+    let n = active.len().max(1) as u64;
+    let avg = |f: fn(&Bytes) -> u64, m: u64| {
+        let a = active.iter().map(|p| f(&p.bytes)).sum::<u64>() / n;
+        (label(a), frac(a, m))
+    };
+    let (avg_all, avgf_all) = avg(Bytes::total, max);
+    let (avg_down, avgf_down) = avg(|b| b.rx, rx_max);
+    let (avg_up, avgf_up) = avg(|b| b.tx, tx_max);
+    let top = |f: fn(&Bytes) -> u64| {
+        series
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| f(&p.bytes) > 0)
+            .max_by_key(|(_, p)| f(&p.bytes))
+            .map_or(-1, |(i, _)| i as i32)
+    };
+    let vals = |f: &dyn Fn(&Bytes) -> f32| -> (SharedString, SharedString) {
+        let v: Vec<f32> = series.iter().map(|p| f(&p.bytes)).collect();
+        (area_path(&v).into(), line_path(&v).into())
+    };
+    let (area_total, line_total) = vals(&|b| frac(b.total(), max));
+    let (area_rx, line_rx) = vals(&|b| frac(b.rx, max));
+    let (area_down, line_down) = vals(&|b| frac(b.rx, rx_max));
+    let (area_up, line_up) = vals(&|b| frac(b.tx, tx_max));
+    ChartInfo {
+        peak: label(max).into(),
+        half: label(max / 2).into(),
+        peak_down: label(rx_max).into(),
+        half_down: label(rx_max / 2).into(),
+        peak_up: label(tx_max).into(),
+        half_up: label(tx_max / 2).into(),
+        avg: avg_all.into(),
+        avg_down: avg_down.into(),
+        avg_up: avg_up.into(),
+        avgf: avgf_all,
+        avgf_down,
+        avgf_up,
+        top: top(Bytes::total),
+        top_down: top(|b| b.rx),
+        top_up: top(|b| b.tx),
+        area_total,
+        area_rx,
+        area_down,
+        area_up,
+        line_total,
+        line_rx,
+        line_down,
+        line_up,
+    }
+}
+
 type Icon = Arc<(u32, u32, Vec<u8>)>;
 
-/// App icons extracted off the UI thread; `None` marks apps without an icon.
-type IconCache = HashMap<String, Option<Icon>>;
+/// App icons (and Store display names) looked up off the UI thread; `None` marks
+/// apps without an icon.
+type IconCache = HashMap<String, (Option<Icon>, Option<String>)>;
 const ICON_CACHE_MAX: usize = 256;
 /// Drawn at 26 logical px; 48 px stays sharp up to 175 % display scaling.
 const ICON_PX: u32 = 48;
@@ -169,24 +263,50 @@ struct AppItem {
     frac: f32,
     icon: Option<Icon>,
     glyph: &'static str,
+    system: bool,
 }
 
-const TINTS: [(u8, u8, u8); 8] = [
-    (0x30, 0x78, 0xF0),
-    (0xDC, 0x74, 0x33),
-    (0x1F, 0x9E, 0x8F),
-    (0x1F, 0x4C, 0x9A),
-    (0xD9, 0x9A, 0x2B),
-    (0x4F, 0x9F, 0xD8),
-    (0xC2, 0x55, 0x4F),
-    (0x5A, 0x6B, 0x8C),
+/// Avatar gradients (start, end) for apps without an icon.
+const TINTS: [((u8, u8, u8), (u8, u8, u8)); 8] = [
+    ((0x60, 0xA5, 0xFA), (0x25, 0x63, 0xEB)),
+    ((0xFB, 0x92, 0x3C), (0xE1, 0x1D, 0x48)),
+    ((0x34, 0xD3, 0x99), (0x05, 0x96, 0x69)),
+    ((0xA7, 0x8B, 0xFA), (0x6D, 0x28, 0xD9)),
+    ((0xFA, 0xCC, 0x15), (0xEA, 0x58, 0x0C)),
+    ((0x22, 0xD3, 0xEE), (0x25, 0x63, 0xEB)),
+    ((0xF4, 0x72, 0xB6), (0xBE, 0x18, 0x5D)),
+    ((0x94, 0xA3, 0xB8), (0x47, 0x55, 0x69)),
 ];
+
+/// "Host Process for Windows Services" → "HP", "Steam" → "S".
+fn initials(name: &str) -> String {
+    const SKIP: [&str; 6] = ["for", "the", "of", "and", "a", "to"];
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && !SKIP.contains(&w.to_lowercase().as_str()))
+        .collect();
+    let first = |w: &str| w.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default();
+    match words.as_slice() {
+        [] => "?".into(),
+        [one] => first(one),
+        [a, b, ..] => {
+            // Digits ("PID 1234") and scripts without letter case (CJK, Thai …) read better as one character.
+            let cased = |w: &str| w.chars().next().is_some_and(|c| c.is_lowercase() || c.is_uppercase());
+            if cased(a) && cased(b) { first(a) + &first(b) } else { first(a) }
+        }
+    }
+}
+
+/// Windows' own programs (svchost, dasHost …) get a small system badge.
+fn is_os_component(key: &str) -> bool {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "c:\\windows".into()).to_lowercase() + "\\";
+    key.starts_with(&root) || key.starts_with("microsoftwindows.") || key.starts_with("microsoft.windows.")
+}
 
 impl AppItem {
     fn row(&self) -> AppRow {
-        let initial: String = self.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or("?".into());
         let h = self.name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-        let (r, g, b) = TINTS[h as usize % TINTS.len()];
+        let ((r, g, b), (r2, g2, b2)) = TINTS[h as usize % TINTS.len()];
         let icon = self.icon.as_ref().map(|i| {
             Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&i.2, i.0, i.1))
         });
@@ -197,9 +317,11 @@ impl AppItem {
             frac: self.frac,
             has_icon: icon.is_some(),
             icon: icon.unwrap_or_default(),
-            initial: initial.into(),
+            initial: initials(&self.name).into(),
             glyph: self.glyph.into(),
             tint: slint::Color::from_rgb_u8(r, g, b),
+            tint2: slint::Color::from_rgb_u8(r2, g2, b2),
+            system: self.system,
         }
     }
 }
@@ -207,6 +329,13 @@ impl AppItem {
 fn app_rows(list: &[AppUsage], lang: i32, icons: &mut IconCache) -> Vec<AppItem> {
     let max = list.iter().map(|a| a.bytes.total()).max().unwrap_or(0);
     let bg = i18n::tr(lang).background;
+    let t = i18n::tr(lang);
+    let builtin = |key: &str| match key {
+        AppId::SYSTEM => Some(t.app_system.to_string()),
+        AppId::OTHER => Some(t.app_other.to_string()),
+        AppId::HOTSPOT => Some(t.app_hotspot.to_string()),
+        _ => None,
+    };
     if icons.len() > ICON_CACHE_MAX {
         icons.clear();
     }
@@ -225,16 +354,23 @@ fn app_rows(list: &[AppUsage], lang: i32, icons: &mut IconCache) -> Vec<AppItem>
             if !kinds.is_empty() {
                 detail += &format!("   · {}", kinds.join(", "));
             }
-            let icon = icons.entry(a.app.key.clone()).or_insert_with(|| sys::app_icon(&a.app.key, ICON_PX).map(Arc::new)).clone();
+            let (icon, store_name) = icons
+                .entry(a.app.key.clone())
+                .or_insert_with(|| {
+                    (sys::app_icon(&a.app.key, ICON_PX).map(Arc::new), sys::app_display_name(&a.app.key))
+                })
+                .clone();
             AppItem {
-                name: a.app.name.clone(),
+                name: builtin(&a.app.key).or(store_name).unwrap_or_else(|| a.app.name.clone()),
                 total: fmt::bytes(a.bytes.total()),
                 detail,
                 frac: frac(a.bytes.total(), max),
                 icon,
+                system: is_os_component(&a.app.key),
                 glyph: match a.app.key.as_str() {
                     AppId::SYSTEM => "monitor",
                     AppId::OTHER => "globe",
+                    AppId::HOTSPOT => "hotspot",
                     "os-history" => "bars",
                     _ => "",
                 },
@@ -245,17 +381,22 @@ fn app_rows(list: &[AppUsage], lang: i32, icons: &mut IconCache) -> Vec<AppItem>
 
 fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
     let (range, step) = range_for(q.range_index, q.day_offset);
-    let summary = match dw_ipc::call(&Request::Summary { range, step, tz_offset: tz_offset() })? {
-        Response::Summary(s) => s,
-        _ => Summary::default(),
-    };
-    let apps = match dw_ipc::call(&Request::Apps { range, network: q.filter.clone() })? {
-        Response::Apps(a) => a,
-        _ => vec![],
-    };
-    let nets = match dw_ipc::call(&Request::Networks { range, app: None })? {
-        Response::Networks(n) => n,
-        _ => vec![],
+    let (summary, apps, nets) = if demo::scenario().is_some() {
+        (demo::summary(range, step), demo::app_usage(q.filter.as_deref()), demo::net_usage())
+    } else {
+        let summary = match dw_ipc::call(&Request::Summary { range, step, tz_offset: tz_offset() })? {
+            Response::Summary(s) => s,
+            _ => Summary::default(),
+        };
+        let apps = match dw_ipc::call(&Request::Apps { range, network: q.filter.clone() })? {
+            Response::Apps(a) => a,
+            _ => vec![],
+        };
+        let nets = match dw_ipc::call(&Request::Networks { range, app: None })? {
+            Response::Networks(n) => n,
+            _ => vec![],
+        };
+        (summary, apps, nets)
     };
 
     let total = summary.total.total();
@@ -270,8 +411,11 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
         .collect();
 
     let bar_max = summary.series.iter().map(|p| p.bytes.total()).max().unwrap_or(0);
+    let rx_max = summary.series.iter().map(|p| p.bytes.rx).max().unwrap_or(0);
+    let tx_max = summary.series.iter().map(|p| p.bytes.tx).max().unwrap_or(0);
+    let series_total = summary.series.iter().map(|p| p.bytes.total()).sum::<u64>();
     let hourly = step < 86_400;
-    let bars = summary
+    let bars: Vec<BarPoint> = summary
         .series
         .iter()
         .map(|p| {
@@ -280,6 +424,9 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
             BarPoint {
                 frac: frac(p.bytes.total(), bar_max),
                 down: frac(p.bytes.rx, p.bytes.total()),
+                rx_frac: frac(p.bytes.rx, rx_max),
+                tx_frac: frac(p.bytes.tx, tx_max),
+                share: share(p.bytes.total(), series_total).into(),
                 empty: p.bytes.total() == 0,
                 value: fmt::bytes(p.bytes.total()).into(),
                 rx: fmt::bytes(p.bytes.rx).into(),
@@ -288,6 +435,7 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
             }
         })
         .collect();
+    let chart = chart_info(&summary.series, bar_max, rx_max, tx_max);
 
     let net_max = nets.iter().map(|n| n.bytes.total()).max().unwrap_or(0);
     let net_rows = nets
@@ -316,8 +464,7 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
 
     Ok(Dash {
         total: summary.total.clone(),
-        peak: if bar_max > 0 { fmt::bytes(bar_max) } else { String::new() },
-        peak_half: if bar_max > 0 { fmt::bytes(bar_max / 2) } else { String::new() },
+        chart,
         kinds,
         bars,
         top_apps: app_rows(&summary.top_apps[..summary.top_apps.len().min(5)], q.lang, icons),
@@ -330,6 +477,9 @@ fn dashboard(q: DashQuery, icons: &mut IconCache) -> anyhow::Result<Dash> {
 fn today_total() -> anyhow::Result<Bytes> {
     let m = midnight(now());
     let range = Range { start: m, end: m + 86_400 };
+    if demo::scenario().is_some() {
+        return Ok(demo::summary(range, 3600).total);
+    }
     match dw_ipc::call(&Request::Summary { range, step: 86_400, tz_offset: tz_offset() })? {
         Response::Summary(s) => Ok(s.total),
         _ => Ok(Bytes::default()),
@@ -347,14 +497,18 @@ fn worker(rx: Receiver<Job>) {
     while let Ok(job) = rx.recv() {
         match job {
             Job::Tick => {
-                if let Some(pid) = sys::foreground_pid() {
-                    // The daemon treats hints older than a few seconds as stale, so always resend.
-                    let _ = dw_ipc::call(&Request::Foreground { pid });
-                }
-                let status = match dw_ipc::call(&Request::Status) {
-                    Ok(Response::Status(s)) => Ok(s),
-                    Ok(_) => Err("unexpected response".to_string()),
-                    Err(e) => Err(e.to_string()),
+                let status = if demo::scenario().is_some() {
+                    demo::status()
+                } else {
+                    if let Some(pid) = sys::foreground_pid() {
+                        // The daemon treats hints older than a few seconds as stale, so always resend.
+                        let _ = dw_ipc::call(&Request::Foreground { pid });
+                    }
+                    match dw_ipc::call(&Request::Status) {
+                        Ok(Response::Status(s)) => Ok(s),
+                        Ok(_) => Err("unexpected response".to_string()),
+                        Err(e) => Err(e.to_string()),
+                    }
                 };
                 post(move |a| a.on_status(status));
                 if ticks % sys::THEME_POLL_TICKS == 0 {
@@ -596,8 +750,7 @@ impl App {
         let Some(m) = &self.main else { return };
         let Ok(d) = r else { return };
         m.set_total(fmt::bytes(d.total.total()).into());
-        m.set_peak(d.peak.into());
-        m.set_peak_half(d.peak_half.into());
+        m.set_chart(d.chart);
         m.set_total_down(fmt::bytes(d.total.rx).into());
         m.set_total_up(fmt::bytes(d.total.tx).into());
         m.set_kinds(model(d.kinds));
@@ -875,13 +1028,23 @@ impl App {
 }
 
 fn main() -> anyhow::Result<()> {
-    let background = std::env::args().any(|a| a == "--background");
-    let Some(lock) = sys::single_instance() else {
-        return Ok(());
+    let args: Vec<String> = std::env::args().collect();
+    let background = args.iter().any(|a| a == "--background");
+    let demo_arg = args.iter().position(|a| a == "--demo").map(|i| args.get(i + 1).cloned().unwrap_or_else(|| "normal".into()));
+    demo::init(demo_arg);
+    let snap = snapshot::Plan::from_args(&args);
+    // Demo/snapshot instances run beside the real app, so they skip the single-instance lock.
+    let lock = if demo::scenario().is_some() { None } else { Some(sys::single_instance()) };
+    let lock = match lock {
+        Some(None) => return Ok(()),
+        Some(Some(l)) => Some(l),
+        None => None,
     };
 
-    let (cfg, first_run) = config::load();
-    if first_run {
+    let (mut cfg, first_run) = config::load();
+    if demo::scenario().is_some() {
+        cfg.show_widget = false;
+    } else if first_run {
         let _ = sys::set_autostart(cfg.autostart);
         config::save(&cfg);
     }
@@ -925,19 +1088,25 @@ fn main() -> anyhow::Result<()> {
         })
     });
 
-    sys::listen(lock, || {
-        let _ = slint::invoke_from_event_loop(|| with_app(|a| a.open_main()));
-    });
+    if let Some(lock) = lock {
+        sys::listen(lock, || {
+            let _ = slint::invoke_from_event_loop(|| with_app(|a| a.open_main()));
+        });
+    }
 
+    let snapping = snap.is_some();
     with_app(move |a| {
         if want_widget {
             a.show_widget();
         }
-        if !background {
+        if !snapping && !background {
             a.open_main();
         }
         a.on_tick();
     });
+    if let Some(plan) = snap {
+        snapshot::run(plan);
+    }
 
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, TICK, || with_app(|a| a.on_tick()));

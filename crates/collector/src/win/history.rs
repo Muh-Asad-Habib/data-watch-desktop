@@ -27,8 +27,9 @@ pub fn os_history(start: i64, end: i64) -> Result<Vec<HistRow>> {
     let profiles = NetworkInformation::GetConnectionProfiles()?;
     let states = NetworkUsageStates { Roaming: TriStates::DoNotCare, Shared: TriStates::DoNotCare };
     let days = local_days(start, end);
+    let tether = super::net::tether_adapters();
     let profiles: Vec<(ConnectionProfile, NetworkInfo)> =
-        profiles.into_iter().filter_map(|p| network_of(&p).map(|n| (p, n))).collect();
+        profiles.into_iter().filter_map(|p| network_of(&p, &tether).map(|n| (p, n))).collect();
 
     // Every query blocks ~0.3-0.5 s whatever the range (Windows serialises them, so threads do
     // not help). Narrow down whole range -> weeks -> days so idle spans cost a single query.
@@ -91,19 +92,30 @@ fn local_days(start: i64, end: i64) -> Vec<(i64, i64)> {
     out
 }
 
-fn network_of(p: &ConnectionProfile) -> Option<NetworkInfo> {
+fn network_of(p: &ConnectionProfile, tether: &HashMap<String, String>) -> Option<NetworkInfo> {
+    use windows::Networking::Connectivity::NetworkCostType;
     let name = p.ProfileName().ok()?.to_string();
     if name.trim().is_empty() {
         return None;
     }
+    let cost = p.GetConnectionCost().and_then(|c| c.NetworkCostType()).unwrap_or(NetworkCostType::Unknown);
+    let metered = cost == NetworkCostType::Fixed || cost == NetworkCostType::Variable;
     if p.IsWlanConnectionProfile().unwrap_or(false) {
-        return Some(NetworkInfo::wifi(Some(&name)));
+        // No gateway MAC here, so "metered" cannot tell a campus Wi-Fi from a phone: name only.
+        return Some(NetworkInfo::wifi_from(&dw_core::WifiHints { ssid: Some(&name), ..Default::default() }));
     }
     if p.IsWwanConnectionProfile().unwrap_or(false) {
         return Some(NetworkInfo::simple(NetKind::Cellular, &name));
     }
-    let iana = p.NetworkAdapter().and_then(|a| a.IanaInterfaceType()).unwrap_or(0);
+    let adapter = p.NetworkAdapter().ok();
+    let guid = adapter.as_ref().and_then(|a| a.NetworkAdapterId().ok()).map(|g| super::net::guid_string(&g));
+    if let Some(friendly) = guid.and_then(|g| tether.get(&g)) {
+        // Same id as the live collector so both sources merge.
+        return Some(NetworkInfo::simple(NetKind::Cellular, friendly));
+    }
+    let iana = adapter.and_then(|a| a.IanaInterfaceType().ok()).unwrap_or(0);
     Some(match iana {
+        6 if metered => NetworkInfo::simple(NetKind::Cellular, &name),
         6 => NetworkInfo { id: format!("lan:{name}"), kind: NetKind::Ethernet, name: format!("LAN {name}") },
         53 | 131 => NetworkInfo::simple(NetKind::Vpn, &name),
         _ => NetworkInfo::simple(NetKind::Other, &name),

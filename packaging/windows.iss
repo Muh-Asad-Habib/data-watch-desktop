@@ -1,6 +1,6 @@
-; Inno Setup script for Data Watch Desktop (Windows). Build: iscc /DAppVersion=0.4.0 packaging\windows.iss
+; Inno Setup script for Data Watch Desktop (Windows). Build: iscc /DAppVersion=0.5.0 packaging\windows.iss
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.5.0"
 #endif
 
 [Setup]

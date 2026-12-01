@@ -25,13 +25,24 @@
 
 ---
 
-## Yang baru di v0.4.0
+## Yang baru di v0.5.0
+
+- **Deteksi hotspot:** hotspot HP dan tethering USB/Bluetooth (mis. Galaxy S25) dikenali di Windows, Linux dan macOS.
+- **Warna beda tiap jenis jaringan:** Wi-Fi biru, LAN hijau, seluler oranye, hotspot merah muda, VPN ungu.
+- **Grafik interaktif dan kartu KPI baru** dengan ikon, efek hover dan tooltip.
+- **25 bahasa**, termasuk Arab, Persia, Urdu dan Ibrani (kanan-ke-kiri) dengan tata letak dicerminkan penuh.
+- **Ikon aplikasi asli dari sistem**, dengan avatar inisial berwarna bila aplikasi tidak punya ikon.
+- **Rapi di jendela kecil:** header dan baris jaringan menyesuaikan, tidak ada yang terpotong; lencana di Tentang tidak terpotong lagi.
+- Logo baru.
+
+<details>
+<summary><b>v0.4.0</b></summary>
 
 - **Dashboard didesain ulang:** palet warna lebih kalem diambil dari logo, dengan tema terang dan gelap yang serasi.
 - **Tampilan pemakaian lebih jelas:** grafik unduh/unggah bertumpuk dengan tooltip, kartu sama besar, efek arahkan/tekan mouse lebih halus.
 - **Halaman Tentang lebih bagus** dengan lencana Slint lebih kecil.
 - **Label tethering diperbaiki:** chip *Tethering/Seluler* kini tampil benar.
-- Tetap ringan: pemakaian RAM dan penyimpanan tetap kecil.
+</details>
 
 <details>
 <summary><b>v0.3.0</b></summary>
@@ -81,7 +92,7 @@
 - 📅 **Riwayat:** hari mana saja dalam 90 hari terakhir, atau 7 / 30 / 90 hari dan bulan ini.
 - 🗂️ **Impor riwayat OS:** mengisi hari sebelum instalasi dari catatan sistem sendiri.
 - 🌗 **Tema:** ikuti sistem, terang atau gelap.
-- 🌍 **10 bahasa:** English, Bahasa Indonesia, Bahasa Melayu, Español, Português, Français, Deutsch, Русский, 简体中文, 日本語.
+- 🌍 **25 bahasa:** English, Bahasa Indonesia, Bahasa Melayu, Español, Português, Français, Deutsch, Русский, 简体中文, 日本語, العربية, فارسی, اردو, עברית, हिन्दी, বাংলা, 한국어, Türkçe, Italiano, Tiếng Việt, ไทย, Polski, Українська, Nederlands, Filipino. Bahasa kanan-ke-kiri memakai tata letak cermin.
 - 🚀 **Autostart dan tray**, 🧹 **bersih otomatis** (data lebih dari 90 hari dihapus).
 
 ## Unduh

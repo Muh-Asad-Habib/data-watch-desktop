@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
-use dw_core::{AppId, NetKind, NetworkInfo};
+use dw_core::{AppId, NetKind, NetworkInfo, WifiHints};
 
 use crate::unix::{if_addrs, run, unescape_ssid};
 use crate::{FlowDelta, FlowSource, Iface};
@@ -27,13 +27,14 @@ pub struct MacOs {
     shared: Arc<Shared>,
     apps: HashMap<(u32, String), (AppId, u64)>,
     tick: u64,
+    hosted: HashMap<String, (u64, u64)>,
 }
 
 pub fn start() -> Result<Box<dyn FlowSource>> {
     let shared = Arc::new(Shared { acc: Mutex::new(HashMap::new()), child: Mutex::new(None), stop: AtomicBool::new(false) });
     let s = shared.clone();
     thread::Builder::new().name("nettop".into()).stack_size(64 * 1024).spawn(move || reader(s))?;
-    Ok(Box::new(MacOs { shared, apps: HashMap::new(), tick: 0 }))
+    Ok(Box::new(MacOs { shared, apps: HashMap::new(), tick: 0, hosted: HashMap::new() }))
 }
 
 fn reader(s: Arc<Shared>) {
@@ -106,7 +107,7 @@ fn proc_field(c: &str) -> Option<(&str, u32)> {
 }
 
 impl FlowSource for MacOs {
-    fn poll(&mut self, _ifaces: &[Iface]) -> Result<Vec<FlowDelta>> {
+    fn poll(&mut self, ifaces: &[Iface]) -> Result<Vec<FlowDelta>> {
         self.tick += 1;
         let drained = std::mem::take(&mut *self.shared.acc.lock().unwrap());
         let mut out = Vec::with_capacity(drained.len());
@@ -128,8 +129,40 @@ impl FlowSource for MacOs {
         }
         let tick = self.tick;
         self.apps.retain(|_, (_, seen)| tick - *seen < 60);
+
+        // nettop is per process, so traffic forwarded for Internet Sharing clients is read
+        // from the bridge counters. What the bridge sends is what its clients download.
+        let mut seen = Vec::new();
+        for i in ifaces.iter().filter(|i| i.network.as_ref().is_some_and(|n| n.id.starts_with("share:"))) {
+            let Some(cur) = link_counters(&i.name) else { continue };
+            seen.push(i.name.clone());
+            if let Some(p) = self.hosted.insert(i.name.clone(), cur) {
+                let (rx, tx) = (cur.1.saturating_sub(p.1), cur.0.saturating_sub(p.0));
+                if rx > 0 || tx > 0 {
+                    out.push(FlowDelta { app: AppId::hotspot_clients(), iface: Some(i.index), rx, tx });
+                }
+            }
+        }
+        self.hosted.retain(|k, _| seen.contains(k));
         Ok(out)
     }
+}
+
+/// (input bytes, output bytes) of an interface from `netstat -ibn`.
+fn link_counters(dev: &str) -> Option<(u64, u64)> {
+    parse_netstat_link(&run("/usr/sbin/netstat", &["-ibn", "-I", dev])?, dev)
+}
+
+fn parse_netstat_link(t: &str, dev: &str) -> Option<(u64, u64)> {
+    t.lines().find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.first() != Some(&dev) || !f.get(2).is_some_and(|n| n.starts_with("<Link")) || f.len() < 8 {
+            return None;
+        }
+        // Count from the end: the address column is empty for some links.
+        let n = f.len();
+        Some((f[n - 5].parse().ok()?, f[n - 2].parse().ok()?))
+    })
 }
 
 impl Drop for MacOs {
@@ -195,6 +228,15 @@ fn arp_mac(ip: IpAddr) -> Option<String> {
     crate::normalize_mac(after.split_whitespace().next()?)
 }
 
+fn is_sharing_bridge(name: &str) -> bool {
+    name.strip_prefix("bridge").and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n >= 100)
+}
+
+/// Android hotspots send DHCP vendor option `ANDROID_METERED`.
+fn android_dhcp(dev: &str) -> bool {
+    run("/usr/sbin/ipconfig", &["getpacket", dev]).is_some_and(|t| t.contains("ANDROID_METERED"))
+}
+
 fn is_global(a: &IpAddr) -> bool {
     match a {
         IpAddr::V4(v) => !v.is_link_local(),
@@ -209,9 +251,14 @@ pub fn interfaces() -> Vec<Iface> {
     for (name, (index, addrs)) in if_addrs() {
         let port = ports.get(&name).map(|p| p.to_lowercase()).unwrap_or_default();
         let is_default = default.as_deref() == Some(name.as_str());
-        let kind = if port.contains("wi-fi") || port.contains("airport") {
+        let kind = if is_sharing_bridge(&name) && !is_default {
+            // Internet Sharing (Wi-Fi hotspot or USB/Thunderbolt share) bridges clients on bridge100+.
+            addrs.iter().any(|a| a.is_ipv4()).then_some(NetKind::Hotspot)
+        } else if port.contains("wi-fi") || port.contains("airport") {
             Some(NetKind::Wifi)
-        } else if port.contains("iphone") || port.contains("bluetooth pan") || port.contains("android") {
+        } else if ["iphone", "bluetooth pan", "android", "samsung", "rndis", "ncm"].iter().any(|w| port.contains(w))
+            || (is_default && gateway.map(|g| g.to_string()).as_deref() == Some("172.20.10.1") && !port.contains("wi-fi"))
+        {
             Some(NetKind::Cellular)
         } else if ["utun", "ipsec", "ppp", "tun", "tap", "wg"].iter().any(|p| name.starts_with(p)) {
             addrs.iter().any(is_global).then_some(NetKind::Vpn)
@@ -221,7 +268,20 @@ pub fn interfaces() -> Vec<Iface> {
             None
         };
         let network = kind.map(|k| match k {
-            NetKind::Wifi => NetworkInfo::wifi(ssid(&name).as_deref()),
+            NetKind::Hotspot => NetworkInfo::shared(&name),
+            NetKind::Wifi => {
+                let ssid = ssid(&name);
+                let gw = if is_default { gateway } else { None };
+                let mac = gw.and_then(arp_mac);
+                let ip = gw.map(|g| g.to_string());
+                NetworkInfo::wifi_from(&WifiHints {
+                    ssid: ssid.as_deref(),
+                    gateway_mac: mac.as_deref(),
+                    gateway_ip: ip.as_deref(),
+                    metered: false,
+                    vendor_phone: android_dhcp(&name),
+                })
+            }
             NetKind::Ethernet => {
                 let mac = if is_default { gateway.and_then(arp_mac) } else { None };
                 NetworkInfo::ethernet(mac.as_deref(), None, ports.get(&name).map(String::as_str).unwrap_or(&name))
@@ -244,5 +304,14 @@ mod tests {
         let acc = acc.into_inner().unwrap();
         assert_eq!(acc[&(42, "Safari".to_string())], (10, 2));
         assert_eq!(acc[&(99, "com.apple.WebKit.Net".to_string())], (7, 0));
+    }
+
+    #[test]
+    fn netstat_link_and_bridge() {
+        let t = "Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll\n\
+                 bridge100  1500  <Link#12>     3e:22:fb:aa:bb:64     10     0       1200       20     0       5000     0\n\
+                 bridge100  1500  192.168.2     192.168.2.1           10     -       1200       20     -       5000     -\n";
+        assert_eq!(super::parse_netstat_link(t, "bridge100"), Some((1200, 5000)));
+        assert!(super::is_sharing_bridge("bridge100") && !super::is_sharing_bridge("bridge0"));
     }
 }

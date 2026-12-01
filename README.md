@@ -25,13 +25,24 @@
 
 ---
 
-## What's new in v0.4.0
+## What's new in v0.5.0
+
+- **Hotspot detection:** phone hotspots and USB/Bluetooth tethering (e.g. Galaxy S25) are recognised on Windows, Linux and macOS.
+- **Distinct colours per network type:** Wi-Fi blue, LAN green, cellular orange, hotspot pink, VPN purple.
+- **Interactive chart and new KPI cards** with icons, hover and tooltips.
+- **25 languages**, including right-to-left Arabic, Persian, Urdu and Hebrew with a fully mirrored layout.
+- **Real app icons from the system**, with a colourful initial avatar when an app has none.
+- **Works on small windows:** headers and network rows adapt, nothing is cut off; the About badge is no longer clipped.
+- New logo.
+
+<details>
+<summary><b>v0.4.0</b></summary>
 
 - **Redesigned dashboard:** calmer colour palette taken from the logo, with matching light and dark themes.
 - **Clearer usage view:** stacked download/upload chart with tooltips, equal-sized cards and smoother hover/press effects.
 - **Better About page** with a smaller Slint badge.
 - **Tethering label fixed:** the *Tethering/Cellular* chip now shows correctly.
-- Still light: same low RAM and disk use.
+</details>
 
 <details>
 <summary><b>v0.3.0</b></summary>
@@ -81,7 +92,7 @@
 - 📅 **History:** any day of the last 90 days, or 7 / 30 / 90 days and this month.
 - 🗂️ **OS history import:** fills the days before installation from the system's own records.
 - 🌗 **Theme:** follow system, light or dark.
-- 🌍 **10 languages:** English, Bahasa Indonesia, Bahasa Melayu, Español, Português, Français, Deutsch, Русский, 简体中文, 日本語.
+- 🌍 **25 languages:** English, Bahasa Indonesia, Bahasa Melayu, Español, Português, Français, Deutsch, Русский, 简体中文, 日本語, العربية, فارسی, اردو, עברית, हिन्दी, বাংলা, 한국어, Türkçe, Italiano, Tiếng Việt, ไทย, Polski, Українська, Nederlands, Filipino. Right-to-left languages get a mirrored layout.
 - 🚀 **Autostart and tray**, 🧹 **self-cleaning** (data older than 90 days is removed).
 
 ## Download

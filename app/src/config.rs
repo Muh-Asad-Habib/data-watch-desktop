@@ -75,6 +75,10 @@ pub fn load() -> (Config, bool) {
 }
 
 pub fn save(cfg: &Config) {
+    // Demo/snapshot runs must never touch the user's real settings.
+    if crate::demo::scenario().is_some() {
+        return;
+    }
     let Some(p) = path() else { return };
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);

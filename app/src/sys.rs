@@ -110,14 +110,91 @@ mod imp {
         Some(v == 0)
     }
 
-    /// The executable's icon as RGBA (`key` is the lower-cased exe path). Helper
-    /// executables without their own icon (services, CLI tools) borrow the icon of
-    /// the main program installed next to them.
+    /// The app's own icon as RGBA (`key` is the lower-cased exe path or a Store
+    /// package family name). Order: icon embedded in the exe, the icon of the main
+    /// program next to a helper exe, then whatever the shell shows for it.
     pub fn app_icon(key: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
-        if !key.ends_with(".exe") {
+        if key.ends_with(".exe") {
+            return extract_icon(key, size)
+                .or_else(|| sibling_icon(key, size))
+                .or_else(|| shell_icon(key, size).filter(|i| !is_generic_exe_icon(i)));
+        }
+        let aumid = package_app(key)?.0;
+        shell_icon(&format!("shell:AppsFolder\\{aumid}"), size)
+    }
+
+    /// Display name of a Store app such as `Microsoft.WindowsStore_8wekyb3d8bbwe`.
+    pub fn app_display_name(key: &str) -> Option<String> {
+        if key.ends_with(".exe") {
             return None;
         }
-        extract_icon(key, size).or_else(|| sibling_icon(key, size))
+        package_app(key).map(|p| p.1).filter(|n| !n.trim().is_empty())
+    }
+
+    fn com_init() {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        thread_local!(static INIT: () = unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); });
+        INIT.with(|_| ());
+    }
+
+    /// First app entry (AUMID, display name) of an installed package family.
+    fn package_app(family: &str) -> Option<(String, String)> {
+        use windows::Management::Deployment::PackageManager;
+        if !family.contains('_') || family.contains(['\\', '/', ':']) {
+            return None;
+        }
+        com_init();
+        let pm = PackageManager::new().ok()?;
+        let pkgs = pm.FindPackagesByUserSecurityIdPackageFamilyName(&HSTRING::new(), &HSTRING::from(family)).ok()?;
+        for pkg in pkgs {
+            let fallback = pkg.DisplayName().map(|s| s.to_string()).unwrap_or_default();
+            let Ok(entries) = pkg.GetAppListEntries() else { continue };
+            if let Some(e) = entries.into_iter().next() {
+                let aumid = e.AppUserModelId().ok()?.to_string();
+                let name = e.DisplayInfo().and_then(|d| d.DisplayName()).map(|s| s.to_string()).unwrap_or(fallback);
+                return Some((aumid, name));
+            }
+            if !fallback.is_empty() {
+                return Some((format!("{family}!App"), fallback));
+            }
+        }
+        None
+    }
+
+    /// The icon Explorer / Start show for a file or shell item, with alpha.
+    fn shell_icon(item: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
+        use windows::Win32::Foundation::SIZE;
+        use windows::Win32::Graphics::Gdi::DeleteObject;
+        use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_ICONONLY};
+        com_init();
+        unsafe {
+            let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(item), None).ok()?;
+            let bmp = f.GetImage(SIZE { cx: size as i32, cy: size as i32 }, SIIGBF_ICONONLY).ok()?;
+            let out = dib(bmp).map(|(w, h, mut px)| {
+                for p in px.chunks_exact_mut(4) {
+                    p.swap(0, 2);
+                }
+                (w, h, px)
+            });
+            let _ = DeleteObject(bmp.into());
+            out.filter(|(_, _, px)| px.chunks_exact(4).any(|p| p[3] != 0))
+        }
+    }
+
+    /// The blank "application" icon Windows uses for exes without one; a letter
+    /// avatar tells those apps apart better.
+    fn is_generic_exe_icon(icon: &(u32, u32, Vec<u8>)) -> bool {
+        use std::sync::OnceLock;
+        static GENERIC: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+        let generic = GENERIC.get_or_init(|| {
+            // An .exe without resources gets exactly the shell's default icon.
+            let probe = std::env::temp_dir().join("dw-noicon.exe");
+            if !probe.exists() {
+                let _ = std::fs::write(&probe, b"MZ");
+            }
+            shell_icon(&probe.to_string_lossy(), icon.0).map(|i| i.2)
+        });
+        generic.as_ref().is_some_and(|g| g == &icon.2)
     }
 
     fn sibling_icon(key: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
@@ -316,6 +393,10 @@ mod imp {
         None
     }
 
+    pub fn app_display_name(_key: &str) -> Option<String> {
+        None
+    }
+
     #[cfg(target_os = "macos")]
     pub fn system_dark() -> Option<bool> {
         // Prints "Dark" in dark mode and fails (no key) in light mode.
@@ -334,7 +415,7 @@ mod imp {
     }
 }
 
-pub use imp::{app_icon, foreground_pid, pin, set_autostart, system_dark};
+pub use imp::{app_display_name, app_icon, foreground_pid, pin, set_autostart, system_dark};
 
 /// How often (in 2 s ticks) the system theme is re-read; elsewhere it spawns a process.
 pub const THEME_POLL_TICKS: u64 = if cfg!(windows) { 1 } else { 15 };
