@@ -67,6 +67,10 @@ mod imp {
         }
     }
 
+    pub fn foreground_supported() -> bool {
+        true
+    }
+
     pub fn set_autostart(on: bool) -> anyhow::Result<()> {
         unsafe {
             let err = if on {
@@ -321,19 +325,104 @@ mod imp {
         o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
     }
 
-    /// X11 only (via xprop); Wayland does not expose the focused window.
+    /// The way this session reports its focused window, detected once.
+    #[cfg(not(target_os = "macos"))]
+    #[derive(Clone, Copy, PartialEq)]
+    enum Fg {
+        X11,
+        Hyprland,
+        Sway,
+        Kde,
+        None,
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn fg_backend() -> Fg {
+        static B: std::sync::OnceLock<Fg> = std::sync::OnceLock::new();
+        *B.get_or_init(|| {
+            let has = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+            if has("HYPRLAND_INSTANCE_SIGNATURE") {
+                Fg::Hyprland
+            } else if has("SWAYSOCK") {
+                Fg::Sway
+            } else if has("WAYLAND_DISPLAY") {
+                let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.to_ascii_uppercase().contains("KDE"));
+                if kde && out("kdotool", &["getactivewindow"]).is_some() {
+                    Fg::Kde
+                } else {
+                    Fg::None
+                }
+            } else if has("DISPLAY") {
+                Fg::X11
+            } else {
+                Fg::None
+            }
+        })
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn foreground_supported() -> bool {
+        fg_backend() != Fg::None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn foreground_supported() -> bool {
+        true
+    }
+
+    /// X11 via xprop; on Wayland via hyprctl (Hyprland), swaymsg (Sway) or kdotool (KDE).
     #[cfg(not(target_os = "macos"))]
     pub fn foreground_pid() -> Option<u32> {
-        if std::env::var_os("DISPLAY").is_none() {
-            return None;
+        match fg_backend() {
+            Fg::X11 => {
+                let root = out("xprop", &["-root", "_NET_ACTIVE_WINDOW"])?;
+                let id = root.split_whitespace().last()?.trim_end_matches(',').to_string();
+                if id == "0x0" {
+                    return None;
+                }
+                let p = out("xprop", &["-id", &id, "_NET_WM_PID"])?;
+                p.rsplit('=').next()?.trim().parse().ok()
+            }
+            Fg::Hyprland => {
+                let v: serde_json::Value = serde_json::from_str(&out("hyprctl", &["activewindow", "-j"])?).ok()?;
+                pid_of(&v)
+            }
+            Fg::Sway => {
+                let v: serde_json::Value = serde_json::from_str(&out("swaymsg", &["-t", "get_tree", "-r"])?).ok()?;
+                sway_focused(&v)
+            }
+            Fg::Kde => out("kdotool", &["getactivewindow", "getwindowpid"])?.trim().parse().ok(),
+            Fg::None => None,
         }
-        let root = out("xprop", &["-root", "_NET_ACTIVE_WINDOW"])?;
-        let id = root.split_whitespace().last()?.trim_end_matches(',').to_string();
-        if id == "0x0" {
-            return None;
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn pid_of(v: &serde_json::Value) -> Option<u32> {
+        v.get("pid")?.as_u64().filter(|&p| p > 0).and_then(|p| u32::try_from(p).ok())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn sway_focused(v: &serde_json::Value) -> Option<u32> {
+        if v.get("focused").and_then(|f| f.as_bool()) == Some(true) {
+            if let Some(p) = pid_of(v) {
+                return Some(p);
+            }
         }
-        let p = out("xprop", &["-id", &id, "_NET_WM_PID"])?;
-        p.rsplit('=').next()?.trim().parse().ok()
+        ["nodes", "floating_nodes"].iter().filter_map(|k| v.get(*k)?.as_array()).flatten().find_map(sway_focused)
+    }
+
+    #[cfg(all(test, not(target_os = "macos")))]
+    mod tests {
+        #[test]
+        fn sway_tree() {
+            let v: serde_json::Value = serde_json::from_str(
+                r#"{"focused":false,"nodes":[{"focused":false,"nodes":[{"focused":false,"pid":5}],
+                "floating_nodes":[{"focused":true,"pid":42}]}]}"#,
+            )
+            .unwrap();
+            assert_eq!(super::sway_focused(&v), Some(42));
+            assert_eq!(super::pid_of(&serde_json::json!({})), None);
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -415,7 +504,7 @@ mod imp {
     }
 }
 
-pub use imp::{app_display_name, app_icon, foreground_pid, pin, set_autostart, system_dark};
+pub use imp::{app_display_name, app_icon, foreground_pid, foreground_supported, pin, set_autostart, system_dark};
 
 /// How often (in 2 s ticks) the system theme is re-read; elsewhere it spawns a process.
 pub const THEME_POLL_TICKS: u64 = if cfg!(windows) { 1 } else { 15 };

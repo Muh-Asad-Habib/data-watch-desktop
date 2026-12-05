@@ -2,6 +2,7 @@
 //! answers queries from the UI over loopback.
 
 mod engine;
+mod peer;
 mod service;
 
 use std::fs;
@@ -38,6 +39,7 @@ fn data_dir() -> PathBuf {
 fn init_log(console: bool) {
     let dir = data_dir();
     let _ = fs::create_dir_all(&dir);
+    restrict_permissions(&dir);
     let path = dir.join("daemon.log");
     if fs::metadata(&path).is_ok_and(|m| m.len() > 1024 * 1024) {
         let _ = fs::rename(&path, dir.join("daemon.old.log"));
@@ -53,10 +55,32 @@ fn init_log(console: bool) {
     let _ = CombinedLogger::init(loggers);
 }
 
+/// Usage history is private: new files get 0600 and the data directory 0700. Files left
+/// world-readable by older versions are tightened too.
+#[cfg(unix)]
+fn restrict_permissions(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    unsafe {
+        libc::umask(0o077);
+    }
+    let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    if let Ok(entries) = fs::read_dir(dir) {
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_file()) {
+                let _ = fs::set_permissions(e.path(), fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn restrict_permissions(_: &std::path::Path) {}
+
 /// Opens the database, starts the IPC server and runs the collector until `stop`.
 fn serve(stop: &AtomicBool) -> Result<()> {
     let dir = data_dir();
     fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    restrict_permissions(&dir);
     let engine = engine::Engine::open(&dir.join("usage.db"))?;
     engine::spawn_server(engine.clone()).context("IPC port 47613 is busy (is the daemon already running?)")?;
     log::info!("daemon {} started", env!("CARGO_PKG_VERSION"));

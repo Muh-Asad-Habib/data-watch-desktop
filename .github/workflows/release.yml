@@ -41,18 +41,19 @@ jobs:
             label: macOS-Intel
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ env.TAG }}
       - name: Packaging files
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: ci
       - name: Version
         shell: bash
         run: echo "VER=${TAG#v}" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -115,7 +116,7 @@ jobs:
           cp "$bin/data-watch" "$bin/data-watch-daemon" ci/packaging/install.sh LICENSE "$RUNNER_TEMP/$base/"
           chmod +x "$RUNNER_TEMP/$base/install.sh"
           tar -C "$RUNNER_TEMP" -czf "dist/$base.tar.gz" "$base"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.TAG }}
           name: Data Watch ${{ env.TAG }}
@@ -263,3 +264,18 @@ jobs:
             dist/*.pkg.tar.zst
             dist/*.run
             dist/*.tar.gz
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir assets && cd assets
+          gh release download "$TAG" -R "${{ github.repository }}" --skip-existing
+          rm -f SHA256SUMS
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS -R "${{ github.repository }}" --clobber

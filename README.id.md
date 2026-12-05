@@ -25,7 +25,16 @@
 
 ---
 
-## Yang baru di v0.5.0
+## Yang baru di v0.5.1
+
+- **Trafik per aplikasi lebih akurat di Linux:** byte unduhan singkat (mis. `curl`) tidak lagi hilang ke *Other* saat koneksi ditutup.
+- **Pemisahan foreground/background di Wayland:** kini mendukung Hyprland, Sway dan KDE Plasma (dengan `kdotool`); halaman Aplikasi memberi tahu bila sesi tidak mendukung.
+- **Daemon Linux lebih aman:** hanya melayani pengguna yang login (atau root), melayani beberapa koneksi sekaligus, data dibuat privat (folder 0700, file 0600) dan berjalan di sandbox systemd yang diperketat.
+- **Pemberitahuan autostart:** banner sekali tampil menjelaskan Data Watch berjalan saat sistem menyala, dengan tombol untuk mematikannya.
+- Setiap rilis kini menyertakan file `SHA256SUMS`.
+
+<details>
+<summary><b>v0.5.0</b></summary>
 
 - **Deteksi hotspot:** hotspot HP dan tethering USB/Bluetooth (mis. Galaxy S25) dikenali di Windows, Linux dan macOS.
 - **Warna beda tiap jenis jaringan:** Wi-Fi biru, LAN hijau, seluler oranye, hotspot merah muda, VPN ungu.
@@ -34,6 +43,7 @@
 - **Ikon aplikasi asli dari sistem**, dengan avatar inisial berwarna bila aplikasi tidak punya ikon.
 - **Rapi di jendela kecil:** header dan baris jaringan menyesuaikan, tidak ada yang terpotong; lencana di Tentang tidak terpotong lagi.
 - Logo baru.
+</details>
 
 <details>
 <summary><b>v0.4.0</b></summary>
@@ -201,7 +211,7 @@ Impor berjalan sekali di latar dan butuh beberapa menit di Windows. Jalankan <co
 <details>
 <summary><b>Keterbatasan?</b></summary>
 
-Di Linux, aplikasi aktif hanya terdeteksi di X11. Di macOS, trafik dihitung ke interface bawaan saat itu.
+Di Linux, aplikasi aktif terdeteksi di X11, Hyprland, Sway dan KDE Plasma Wayland (perlu `kdotool`); di desktop Wayland lain pemakaian background tetap 0. Di macOS, trafik dihitung ke interface bawaan saat itu.
 </details>
 
 ## Build dari source

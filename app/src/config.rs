@@ -15,11 +15,13 @@ pub struct Config {
     pub widget_pos: Option<(i32, i32)>,
     /// 0 = follow the system, 1 = light, 2 = dark.
     pub theme: i32,
+    /// Set once the user has seen the "starts automatically" notice.
+    pub autostart_notice_shown: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { lang: None, autostart: true, show_widget: false, widget_pos: None, theme: 0 }
+        Config { lang: None, autostart: true, show_widget: false, widget_pos: None, theme: 0, autostart_notice_shown: false }
     }
 }
 

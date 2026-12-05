@@ -123,15 +123,23 @@ mod unit {
 
 #[cfg(target_os = "linux")]
 pub fn install() -> Result<()> {
+    // The daemon needs /proc/*/fd, netlink sock_diag (CAP_NET_ADMIN) and D-Bus for nmcli,
+    // so only sandboxing that leaves those alone is applied.
     let unit = format!(
         "[Unit]\nDescription=Data Watch usage recorder\nAfter=network.target\n\n\
-         [Service]\nExecStart={} run\nRestart=on-failure\nRestartSec=5\nNice=10\nMemoryMax=64M\n\n\
+         [Service]\nExecStart={} run\nRestart=on-failure\nRestartSec=5\nNice=10\nMemoryMax=64M\n\
+         UMask=0077\nStateDirectory=data-watch\nStateDirectoryMode=0700\n\
+         NoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=read-only\nPrivateTmp=yes\n\
+         ProtectControlGroups=yes\nProtectKernelModules=yes\nProtectKernelTunables=yes\n\
+         RestrictSUIDSGID=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\n\
          [Install]\nWantedBy=multi-user.target\n",
         exe()?.display()
     );
     std::fs::write(unit::PATH, unit).context("writing systemd unit (run with sudo)")?;
     sh("systemctl", &["daemon-reload"])?;
-    sh("systemctl", &["enable", "--now", "data-watch.service"])
+    sh("systemctl", &["enable", "data-watch.service"])?;
+    // Restart rather than start so an upgrade picks up the new binary and unit.
+    sh("systemctl", &["restart", "data-watch.service"])
 }
 
 #[cfg(target_os = "linux")]

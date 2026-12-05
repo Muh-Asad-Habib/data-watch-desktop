@@ -1485,6 +1485,114 @@ ui {
         "Gemiddeld", // nl
         "Karaniwan", // fil
     ],
+    autostart_notice / set_autostart_notice: [
+        "Data Watch now starts automatically when you sign in, so no usage is missed. You can change this anytime in Settings.", // en
+        "Data Watch sekarang berjalan otomatis saat Anda masuk, agar tidak ada pemakaian yang terlewat. Anda bisa mengubahnya kapan saja di Pengaturan.", // id
+        "Data Watch kini bermula secara automatik apabila anda log masuk supaya tiada penggunaan terlepas. Anda boleh mengubahnya bila-bila masa dalam Tetapan.", // ms
+        "Data Watch ahora se inicia automáticamente al iniciar sesión para no perder ningún uso. Puedes cambiarlo cuando quieras en Ajustes.", // es
+        "O Data Watch agora inicia automaticamente quando você entra, para não perder nenhum uso. Você pode mudar isso a qualquer momento em Configurações.", // pt
+        "Data Watch démarre désormais automatiquement à l'ouverture de session pour ne rien manquer. Vous pouvez modifier cela à tout moment dans Paramètres.", // fr
+        "Data Watch startet jetzt automatisch bei der Anmeldung, damit keine Nutzung verloren geht. Du kannst das jederzeit in den Einstellungen ändern.", // de
+        "Data Watch теперь запускается автоматически при входе, чтобы не пропустить трафик. Это можно изменить в любой момент в настройках.", // ru
+        "Data Watch 现在会在登录时自动启动，以免遗漏任何用量。你可以随时在设置中更改。", // zh
+        "Data Watch はサインイン時に自動で起動するようになり、使用量の記録漏れを防ぎます。設定でいつでも変更できます。", // ja
+        "يبدأ Data Watch الآن تلقائيًا عند تسجيل الدخول حتى لا يفوته أي استخدام. يمكنك تغيير ذلك في أي وقت من الإعدادات.", // ar
+        "Data Watch اکنون هنگام ورود به‌طور خودکار اجرا می‌شود تا هیچ مصرفی از دست نرود. هر زمان بخواهید می‌توانید آن را در تنظیمات تغییر دهید.", // fa
+        "Data Watch اب سائن اِن پر خود بخود شروع ہوتا ہے تاکہ کوئی استعمال رہ نہ جائے۔ آپ اسے کسی بھی وقت ترتیبات میں بدل سکتے ہیں۔", // ur
+        "Data Watch מופעל כעת אוטומטית בכניסה כדי שלא יוחמץ שום שימוש. אפשר לשנות זאת בכל עת בהגדרות.", // he
+        "Data Watch अब साइन इन करते ही अपने आप शुरू होता है ताकि कोई उपयोग छूटे नहीं। आप इसे कभी भी सेटिंग्स में बदल सकते हैं।", // hi
+        "Data Watch এখন সাইন ইন করলেই নিজে থেকে চালু হয়, যাতে কোনো ব্যবহার বাদ না পড়ে। সেটিংসে যেকোনো সময় এটি বদলাতে পারেন।", // bn
+        "이제 Data Watch가 로그인할 때 자동으로 시작되어 사용량을 놓치지 않습니다. 설정에서 언제든지 변경할 수 있습니다.", // ko
+        "Data Watch artık oturum açtığınızda otomatik başlar, böylece hiçbir kullanım kaçmaz. Bunu istediğiniz zaman Ayarlar'dan değiştirebilirsiniz.", // tr
+        "Data Watch ora si avvia automaticamente all'accesso, così nessun consumo va perso. Puoi cambiarlo quando vuoi nelle Impostazioni.", // it
+        "Data Watch giờ tự khởi động khi bạn đăng nhập để không bỏ sót dữ liệu nào. Bạn có thể thay đổi bất cứ lúc nào trong Cài đặt.", // vi
+        "Data Watch จะเริ่มทำงานอัตโนมัติเมื่อคุณลงชื่อเข้าใช้ เพื่อไม่ให้พลาดการใช้งาน คุณเปลี่ยนได้ทุกเมื่อในการตั้งค่า", // th
+        "Data Watch uruchamia się teraz automatycznie po zalogowaniu, aby nie pominąć żadnego użycia. Możesz to zmienić w każdej chwili w Ustawieniach.", // pl
+        "Data Watch тепер запускається автоматично під час входу, щоб не пропустити трафік. Це можна змінити будь-коли в налаштуваннях.", // uk
+        "Data Watch start nu automatisch wanneer je inlogt, zodat er geen gebruik wordt gemist. Je kunt dit altijd wijzigen in Instellingen.", // nl
+        "Awtomatikong nagsisimula na ang Data Watch pag nag-sign in ka para walang makaligtaang paggamit. Mababago mo ito anumang oras sa Mga Setting.", // fil
+    ],
+    got_it / set_got_it: [
+        "Got it", // en
+        "Mengerti", // id
+        "Faham", // ms
+        "Entendido", // es
+        "Entendi", // pt
+        "Compris", // fr
+        "Verstanden", // de
+        "Понятно", // ru
+        "知道了", // zh
+        "了解", // ja
+        "حسنًا", // ar
+        "متوجه شدم", // fa
+        "ٹھیک ہے", // ur
+        "הבנתי", // he
+        "समझ गया", // hi
+        "বুঝেছি", // bn
+        "확인", // ko
+        "Anladım", // tr
+        "Ho capito", // it
+        "Đã hiểu", // vi
+        "เข้าใจแล้ว", // th
+        "Rozumiem", // pl
+        "Зрозуміло", // uk
+        "Begrepen", // nl
+        "Sige", // fil
+    ],
+    turn_off / set_turn_off: [
+        "Turn off", // en
+        "Matikan", // id
+        "Matikan", // ms
+        "Desactivar", // es
+        "Desativar", // pt
+        "Désactiver", // fr
+        "Ausschalten", // de
+        "Отключить", // ru
+        "关闭", // zh
+        "オフにする", // ja
+        "إيقاف", // ar
+        "خاموش کردن", // fa
+        "بند کریں", // ur
+        "כבה", // he
+        "बंद करें", // hi
+        "বন্ধ করুন", // bn
+        "끄기", // ko
+        "Kapat", // tr
+        "Disattiva", // it
+        "Tắt", // vi
+        "ปิด", // th
+        "Wyłącz", // pl
+        "Вимкнути", // uk
+        "Uitschakelen", // nl
+        "I-off", // fil
+    ],
+    bg_unsupported / set_bg_unsupported: [
+        "This desktop session does not report the focused window, so background usage cannot be separated (supported: Windows, macOS, X11, Hyprland, Sway, KDE with kdotool).", // en
+        "Sesi desktop ini tidak memberi tahu jendela yang aktif, jadi pemakaian latar belakang tidak bisa dipisahkan (didukung: Windows, macOS, X11, Hyprland, Sway, KDE dengan kdotool).", // id
+        "Sesi desktop ini tidak melaporkan tetingkap aktif, jadi penggunaan latar belakang tidak dapat diasingkan (disokong: Windows, macOS, X11, Hyprland, Sway, KDE dengan kdotool).", // ms
+        "Esta sesión de escritorio no informa la ventana activa, así que el uso en segundo plano no se puede separar (compatible: Windows, macOS, X11, Hyprland, Sway, KDE con kdotool).", // es
+        "Esta sessão de desktop não informa a janela ativa, então o uso em segundo plano não pode ser separado (suportado: Windows, macOS, X11, Hyprland, Sway, KDE com kdotool).", // pt
+        "Cette session de bureau n'indique pas la fenêtre active : l'usage en arrière-plan ne peut pas être séparé (pris en charge : Windows, macOS, X11, Hyprland, Sway, KDE avec kdotool).", // fr
+        "Diese Desktop-Sitzung meldet das aktive Fenster nicht, daher kann die Hintergrundnutzung nicht getrennt werden (unterstützt: Windows, macOS, X11, Hyprland, Sway, KDE mit kdotool).", // de
+        "Этот сеанс рабочего стола не сообщает активное окно, поэтому фоновый трафик нельзя выделить (поддерживаются: Windows, macOS, X11, Hyprland, Sway, KDE с kdotool).", // ru
+        "当前桌面会话不提供活动窗口信息，因此无法区分后台用量（支持：Windows、macOS、X11、Hyprland、Sway、带 kdotool 的 KDE）。", // zh
+        "このデスクトップセッションはアクティブなウィンドウを通知しないため、バックグラウンドの使用量を区別できません（対応：Windows、macOS、X11、Hyprland、Sway、kdotool 導入の KDE）。", // ja
+        "جلسة سطح المكتب هذه لا تُبلغ عن النافذة النشطة، لذا لا يمكن فصل استخدام الخلفية (المدعوم: Windows وmacOS وX11 وHyprland وSway وKDE مع kdotool).", // ar
+        "این نشست دسکتاپ پنجره فعال را گزارش نمی‌کند، پس مصرف پس‌زمینه جدا نمی‌شود (پشتیبانی: Windows، macOS، X11، Hyprland، Sway، KDE با kdotool).", // fa
+        "یہ ڈیسک ٹاپ سیشن فعال ونڈو نہیں بتاتا، اس لیے پس منظر کا استعمال الگ نہیں ہو سکتا (معاونت: Windows، macOS، X11، Hyprland، Sway، KDE مع kdotool)۔", // ur
+        "הפעלת שולחן העבודה הזו לא מדווחת על החלון הפעיל, ולכן אי אפשר להפריד שימוש ברקע (נתמך: Windows,‏ macOS,‏ X11,‏ Hyprland,‏ Sway,‏ KDE עם kdotool).", // he
+        "यह डेस्कटॉप सत्र सक्रिय विंडो नहीं बताता, इसलिए बैकग्राउंड उपयोग अलग नहीं किया जा सकता (समर्थित: Windows, macOS, X11, Hyprland, Sway, kdotool के साथ KDE)।", // hi
+        "এই ডেস্কটপ সেশন সক্রিয় উইন্ডো জানায় না, তাই ব্যাকগ্রাউন্ড ব্যবহার আলাদা করা যায় না (সমর্থিত: Windows, macOS, X11, Hyprland, Sway, kdotool সহ KDE)।", // bn
+        "이 데스크톱 세션은 활성 창을 알려 주지 않아 백그라운드 사용량을 구분할 수 없습니다(지원: Windows, macOS, X11, Hyprland, Sway, kdotool이 있는 KDE).", // ko
+        "Bu masaüstü oturumu etkin pencereyi bildirmediği için arka plan kullanımı ayrılamaz (desteklenen: Windows, macOS, X11, Hyprland, Sway, kdotool ile KDE).", // tr
+        "Questa sessione desktop non indica la finestra attiva, quindi l'uso in background non può essere separato (supportati: Windows, macOS, X11, Hyprland, Sway, KDE con kdotool).", // it
+        "Phiên màn hình này không cho biết cửa sổ đang hoạt động nên không thể tách dữ liệu nền (hỗ trợ: Windows, macOS, X11, Hyprland, Sway, KDE có kdotool).", // vi
+        "เซสชันเดสก์ท็อปนี้ไม่แจ้งหน้าต่างที่ใช้งานอยู่ จึงแยกการใช้งานเบื้องหลังไม่ได้ (รองรับ: Windows, macOS, X11, Hyprland, Sway, KDE ที่มี kdotool)", // th
+        "Ta sesja pulpitu nie podaje aktywnego okna, więc nie można wyodrębnić użycia w tle (obsługiwane: Windows, macOS, X11, Hyprland, Sway, KDE z kdotool).", // pl
+        "Цей сеанс робочого столу не повідомляє активне вікно, тож фоновий трафік не можна відокремити (підтримуються: Windows, macOS, X11, Hyprland, Sway, KDE з kdotool).", // uk
+        "Deze bureaubladsessie meldt het actieve venster niet, dus achtergrondgebruik kan niet worden gescheiden (ondersteund: Windows, macOS, X11, Hyprland, Sway, KDE met kdotool).", // nl
+        "Hindi iniuulat ng desktop session na ito ang aktibong window, kaya hindi maihihiwalay ang background na paggamit (suportado: Windows, macOS, X11, Hyprland, Sway, KDE na may kdotool).", // fil
+    ],
     }
     rust {
     yesterday: [

@@ -806,6 +806,17 @@ impl App {
         self.apps_all = false;
         self.nets_all = false;
         m.set_autostart(self.cfg.autostart);
+        m.set_autostart_notice(self.cfg.autostart && !self.cfg.autostart_notice_shown && demo::scenario().is_none());
+        m.set_fg_supported(sys::foreground_supported());
+        m.on_dismiss_notice(|| {
+            with_app(|a| {
+                a.cfg.autostart_notice_shown = true;
+                config::save(&a.cfg);
+                if let Some(m) = &a.main {
+                    m.set_autostart_notice(false);
+                }
+            })
+        });
         m.set_widget_on(self.widget.is_some());
         m.set_max_day_offset(MAX_DAY_OFFSET);
         m.set_day_label(day_label(0, self.lang()).into());

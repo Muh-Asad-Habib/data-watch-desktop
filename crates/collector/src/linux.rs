@@ -1,8 +1,9 @@
 //! Linux backend.
 //!
 //! TCP bytes per socket come from `sock_diag` (`tcp_info.bytes_received/bytes_acked`),
-//! sockets are tied to processes through `/proc/*/fd`. Whatever an interface moved
-//! beyond that (UDP/QUIC, headers, closed sockets) is reported as "Other".
+//! sockets are tied to processes through `/proc/*/fd`. The final counters of sockets that
+//! close between two polls arrive through the `sock_diag` TCP destroy multicast groups.
+//! Whatever an interface moved beyond that (UDP/QUIC, headers) is reported as "Other".
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -25,6 +26,8 @@ const NLMSG_DONE: u16 = 3;
 const INET_DIAG_INFO: u16 = 2;
 const MSG_LEN: usize = 72;
 const PID_IDLE_SECS: u64 = 120;
+// 1 << (SKNLGRP_INET_TCP_DESTROY - 1) | 1 << (SKNLGRP_INET6_TCP_DESTROY - 1)
+const TCP_DESTROY_GROUPS: u32 = 1 | 1 << 2;
 
 struct Sock {
     rx: u64,
@@ -35,6 +38,7 @@ struct Sock {
 
 pub struct Linux {
     nl: OwnedFd,
+    destroy: Option<OwnedFd>,
     socks: HashMap<u64, Sock>,
     inode_pid: HashMap<u32, u32>,
     apps: HashMap<u32, (AppId, u64)>,
@@ -59,8 +63,13 @@ pub fn start() -> Result<Box<dyn FlowSource>> {
             std::mem::size_of::<libc::timeval>() as u32,
         );
     }
+    let destroy = destroy_listener();
+    if let Err(e) = &destroy {
+        log::warn!("tcp destroy events unavailable ({e}); bytes of short-lived sockets go to Other");
+    }
     let mut me = Linux {
         nl,
+        destroy: destroy.ok(),
         socks: HashMap::new(),
         inode_pid: HashMap::new(),
         apps: HashMap::new(),
@@ -73,6 +82,34 @@ pub fn start() -> Result<Box<dyn FlowSource>> {
 }
 
 impl Linux {
+    /// Final counters of TCP sockets destroyed since the last call: cookie -> sock.
+    /// Destroy messages carry no inode, the caller takes it from the last dump.
+    fn drain_destroyed(&self) -> HashMap<u64, Sock> {
+        let mut out = HashMap::new();
+        let Some(fd) = &self.destroy else { return out };
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = unsafe { libc::recv(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), libc::MSG_DONTWAIT) };
+            if n < 0 {
+                // EAGAIN: queue drained. ENOBUFS: the queue overflowed, events were dropped
+                // and those bytes fall back to "Other"; keep reading what is left.
+                if io::Error::last_os_error().raw_os_error() == Some(libc::ENOBUFS) {
+                    continue;
+                }
+                return out;
+            }
+            if n == 0 {
+                return out;
+            }
+            for_each_nlmsg(&buf[..n as usize], |ty, payload| {
+                if ty == SOCK_DIAG_BY_FAMILY {
+                    parse_msg(payload, &mut out);
+                }
+                true
+            });
+        }
+    }
+
     /// Dumps every TCP socket with its byte counters: cookie -> (rx, tx, inode, local addr).
     fn dump(&mut self) -> Result<HashMap<u64, Sock>> {
         let mut out = HashMap::new();
@@ -113,19 +150,27 @@ impl Linux {
                 bail!("netlink recv: {}", io::Error::last_os_error());
             }
             let data = &buf[..n as usize];
-            let mut off = 0;
-            while off + 16 <= data.len() {
-                let len = u32_at(data, off) as usize;
-                let ty = u16::from_ne_bytes([data[off + 4], data[off + 5]]);
-                if len < 16 || off + len > data.len() {
-                    break;
+            let mut done = false;
+            let mut failed = false;
+            for_each_nlmsg(data, |ty, payload| match ty {
+                NLMSG_DONE => {
+                    done = true;
+                    false
                 }
-                match ty {
-                    NLMSG_DONE => return Ok(()),
-                    NLMSG_ERROR => bail!("netlink dump error"),
-                    _ => parse_msg(&data[off + 16..off + len], out),
+                NLMSG_ERROR => {
+                    failed = true;
+                    false
                 }
-                off += (len + 3) & !3;
+                _ => {
+                    parse_msg(payload, out);
+                    true
+                }
+            });
+            if failed {
+                bail!("netlink dump error");
+            }
+            if done {
+                return Ok(());
             }
         }
     }
@@ -173,6 +218,50 @@ fn u32_at(b: &[u8], off: usize) -> u32 {
     u32::from_ne_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
 }
 
+/// Calls `f(type, payload)` for every netlink message in `data` until it returns false.
+fn for_each_nlmsg(data: &[u8], mut f: impl FnMut(u16, &[u8]) -> bool) {
+    let mut off = 0;
+    while off + 16 <= data.len() {
+        let len = u32_at(data, off) as usize;
+        let ty = u16::from_ne_bytes([data[off + 4], data[off + 5]]);
+        if len < 16 || off + len > data.len() || !f(ty, &data[off + 16..off + len]) {
+            return;
+        }
+        off += (len + 3) & !3;
+    }
+}
+
+/// Netlink socket subscribed to TCP socket destruction; needs CAP_NET_ADMIN.
+fn destroy_listener() -> Result<OwnedFd> {
+    let fd = unsafe {
+        libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, NETLINK_SOCK_DIAG)
+    };
+    if fd < 0 {
+        bail!("netlink socket: {}", io::Error::last_os_error());
+    }
+    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    let rcvbuf: libc::c_int = 1 << 20;
+    unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_RCVBUF,
+            (&rcvbuf as *const libc::c_int).cast(),
+            std::mem::size_of::<libc::c_int>() as u32,
+        );
+    }
+    let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+    addr.nl_family = libc::AF_NETLINK as u16;
+    addr.nl_groups = TCP_DESTROY_GROUPS;
+    let r = unsafe {
+        libc::bind(fd, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32)
+    };
+    if r < 0 {
+        bail!("bind: {}", io::Error::last_os_error());
+    }
+    Ok(owned)
+}
+
 fn u64_at(b: &[u8], off: usize) -> u64 {
     let mut a = [0u8; 8];
     a.copy_from_slice(&b[off..off + 8]);
@@ -217,9 +306,32 @@ fn parse_msg(m: &[u8], out: &mut HashMap<u64, Sock>) {
 impl FlowSource for Linux {
     fn poll(&mut self, ifaces: &[Iface]) -> Result<Vec<FlowDelta>> {
         self.tick += 1;
-        let now = self.dump()?;
+        let mut now = self.dump()?;
+        // Drained after the dump: a socket destroyed in between shows up in both, and its
+        // final counters win.
+        let mut closed = self.drain_destroyed();
         let first = !self.started;
         self.started = true;
+
+        closed.retain(|c, s| {
+            now.remove(c);
+            // Only sockets seen before can be tied to a process; the rest stays "Other".
+            match self.socks.get(c) {
+                Some(p) => {
+                    s.inode = p.inode;
+                    true
+                }
+                None => false,
+            }
+        });
+        // A socket whose owner already closed it reports inode 0; keep the last known one.
+        for (c, s) in now.iter_mut() {
+            if s.inode == 0 {
+                if let Some(p) = self.socks.get(c) {
+                    s.inode = p.inode;
+                }
+            }
+        }
 
         // local address -> (ifindex, counted)
         let mut by_addr: HashMap<IpAddr, (u32, bool)> = HashMap::new();
@@ -245,7 +357,7 @@ impl FlowSource for Linux {
 
         let mut acc: HashMap<(u32, Option<u32>), (u64, u64)> = HashMap::new();
         if !first {
-            for (cookie, s) in &now {
+            for (cookie, s) in now.iter().chain(closed.iter()) {
                 let (prx, ptx) = self.socks.get(cookie).map(|p| (p.rx, p.tx)).unwrap_or((0, 0));
                 let (rx, tx) = (s.rx.saturating_sub(prx), s.tx.saturating_sub(ptx));
                 if rx == 0 && tx == 0 {
@@ -513,7 +625,37 @@ pub fn interfaces() -> Vec<Iface> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_metered, Metered};
+    use super::{for_each_nlmsg, parse_metered, parse_msg, Metered, INET_DIAG_INFO, SOCK_DIAG_BY_FAMILY};
+    use std::collections::HashMap;
+
+    #[test]
+    fn destroy_message() {
+        let mut msg = vec![0u8; 72];
+        msg[0] = libc::AF_INET as u8;
+        msg[8..12].copy_from_slice(&[192, 168, 1, 5]);
+        msg[44..48].copy_from_slice(&7u32.to_ne_bytes());
+        msg[48..52].copy_from_slice(&1u32.to_ne_bytes());
+        let mut info = vec![0u8; 232];
+        info[120..128].copy_from_slice(&1000u64.to_ne_bytes());
+        info[128..136].copy_from_slice(&5000u64.to_ne_bytes());
+        msg.extend_from_slice(&((4 + info.len()) as u16).to_ne_bytes());
+        msg.extend_from_slice(&INET_DIAG_INFO.to_ne_bytes());
+        msg.extend_from_slice(&info);
+        let mut nl = Vec::new();
+        nl.extend_from_slice(&((16 + msg.len()) as u32).to_ne_bytes());
+        nl.extend_from_slice(&SOCK_DIAG_BY_FAMILY.to_ne_bytes());
+        nl.extend_from_slice(&[0u8; 10]);
+        nl.extend_from_slice(&msg);
+
+        let mut out = HashMap::new();
+        for_each_nlmsg(&nl, |ty, p| {
+            assert_eq!(ty, SOCK_DIAG_BY_FAMILY);
+            parse_msg(p, &mut out);
+            true
+        });
+        let s = &out[&(7 | 1 << 32)];
+        assert_eq!((s.rx, s.tx, s.inode), (5000, 1000, 0));
+    }
 
     #[test]
     fn nmcli_metered() {

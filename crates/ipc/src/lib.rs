@@ -3,11 +3,12 @@
 //! Loopback TCP is used instead of a named pipe / unix socket so that a
 //! service running as SYSTEM/root can be reached by unprivileged users on
 //! every OS without ACL juggling. Only read-only queries plus two harmless
-//! writes (foreground hint, network label) are exposed.
+//! writes (foreground hint, network label) are exposed. On Linux the daemon
+//! additionally only answers connections owned by root or a logged-in user.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use dw_core::*;
@@ -18,6 +19,9 @@ pub const DAEMON_PORT: u16 = 47613;
 pub const UI_LOCK_PORT: u16 = 47614;
 /// Requests larger than this are rejected by the daemon.
 pub const MAX_LINE: usize = 16 * 1024;
+/// A connection is closed once it has been open this long, so a stuck client cannot hold
+/// one of the daemon's few connection slots.
+pub const CONN_DEADLINE: Duration = Duration::from_secs(15);
 
 /// `DW_DAEMON_PORT` points the UI at another local server (demo data for screenshots).
 pub fn daemon_addr() -> SocketAddr {
@@ -85,14 +89,20 @@ pub fn call(req: &Request) -> Result<Response> {
     Ok(resp)
 }
 
-/// Serves one connection: reads request lines and writes response lines.
+/// Serves one connection: reads request lines and writes response lines until the client
+/// closes it or [`CONN_DEADLINE`] passes.
 pub fn serve(stream: TcpStream, mut handle: impl FnMut(Request) -> Response) -> Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let deadline = Instant::now() + CONN_DEADLINE;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream.take(MAX_LINE as u64 * 8));
     let mut line = String::new();
     loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            bail!("connection deadline reached");
+        }
+        reader.get_ref().get_ref().set_read_timeout(Some(left.min(Duration::from_secs(5))))?;
         line.clear();
         if reader.read_line(&mut line)? == 0 {
             return Ok(());

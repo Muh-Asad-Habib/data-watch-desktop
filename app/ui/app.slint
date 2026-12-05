@@ -126,6 +126,10 @@ export global L {
     in property <string> show-all: "Show all";
     in property <string> show-less: "Show less";
     in property <string> average: "Average";
+    in property <string> autostart-notice;
+    in property <string> got-it: "Got it";
+    in property <string> turn-off: "Turn off";
+    in property <string> bg-unsupported;
     /// Right-to-left language: layouts are mirrored.
     in property <bool> rtl;
     in property <string> font;
@@ -1182,8 +1186,12 @@ export component MainWindow inherits Window {
     in-out property <int> theme-mode;
     in-out property <bool> autostart;
     in-out property <bool> widget-on;
+    in-out property <bool> autostart-notice;
+    // false when the session cannot report the focused window (background split is unavailable).
+    in property <bool> fg-supported: true;
 
     callback refresh();
+    callback dismiss-notice();
     callback set-day(int);
     callback pick-bar(int);
     callback rename-network(string, string);
@@ -1375,6 +1383,44 @@ export component MainWindow inherits Window {
             StatusBanner {
                 state: root.state;
                 error: root.error;
+            }
+
+            if root.autostart-notice: Rectangle {
+                border-radius: 10px;
+                background: Theme.accent-soft;
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 10px;
+                    Label {
+                        layout-order: L.rtl ? 1 : 0;
+                        text: L.autostart-notice;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        color: Theme.fg;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: L.turn-off;
+                            clicked => {
+                                root.autostart = false;
+                                root.set-autostart(false);
+                                root.dismiss-notice();
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: L.got-it;
+                            primary: true;
+                            clicked => { root.dismiss-notice(); }
+                        }
+                    }
+                }
             }
 
             // -------------------------------------------- overview
@@ -1597,7 +1643,7 @@ export component MainWindow inherits Window {
                     padding: 10px;
                     spacing: 6px;
                     Caption {
-                        text: L.apps-hint;
+                        text: root.fg-supported ? L.apps-hint : L.apps-hint + "\n" + L.bg-unsupported;
                         wrap: word-wrap;
                         font-size: 11px;
                     }

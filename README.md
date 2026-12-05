@@ -25,7 +25,16 @@
 
 ---
 
-## What's new in v0.5.0
+## What's new in v0.5.1
+
+- **More accurate per-app traffic on Linux:** bytes of short downloads (e.g. `curl`) are no longer lost to *Other* when the connection closes.
+- **Foreground/background split on Wayland:** Hyprland, Sway and KDE Plasma (with `kdotool`) are now supported; the Apps page says when the session does not support it.
+- **Safer daemon on Linux:** it only answers the logged-in user (or root), serves several connections at once, keeps its data private (folder 0700, files 0600) and runs in a hardened systemd sandbox.
+- **Autostart notice:** a one-time banner explains that Data Watch starts with the system, with a button to turn it off.
+- Each release now ships a `SHA256SUMS` file.
+
+<details>
+<summary><b>v0.5.0</b></summary>
 
 - **Hotspot detection:** phone hotspots and USB/Bluetooth tethering (e.g. Galaxy S25) are recognised on Windows, Linux and macOS.
 - **Distinct colours per network type:** Wi-Fi blue, LAN green, cellular orange, hotspot pink, VPN purple.
@@ -34,6 +43,7 @@
 - **Real app icons from the system**, with a colourful initial avatar when an app has none.
 - **Works on small windows:** headers and network rows adapt, nothing is cut off; the About badge is no longer clipped.
 - New logo.
+</details>
 
 <details>
 <summary><b>v0.4.0</b></summary>
@@ -201,7 +211,7 @@ The import runs once in the background and takes a few minutes on Windows. Run <
 <details>
 <summary><b>Limitations?</b></summary>
 
-Linux detects the foreground app on X11 only. macOS attributes traffic to the current default interface.
+Linux detects the foreground app on X11, Hyprland, Sway and KDE Plasma Wayland (needs `kdotool`); on other Wayland desktops background usage stays 0. macOS attributes traffic to the current default interface.
 </details>
 
 ## Build from source

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -221,18 +221,35 @@ fn sleep_until(stop: &AtomicBool, d: Duration) {
     }
 }
 
-/// Serves IPC on loopback. Connections are handled one at a time: requests are
-/// tiny and this keeps the daemon at a single extra thread.
+/// Serves IPC on loopback, one short-lived thread per connection. At most `MAX_CONNS`
+/// run at once and each is closed after `dw_ipc::CONN_DEADLINE`, so a client that holds
+/// a connection open cannot starve the UI.
 pub fn spawn_server(engine: Arc<Engine>) -> Result<()> {
+    const MAX_CONNS: usize = 8;
     let listener = TcpListener::bind(dw_ipc::daemon_addr())?;
-    thread::Builder::new().name("ipc".into()).stack_size(256 * 1024).spawn(move || {
+    let server = listener.local_addr()?;
+    let active = Arc::new(AtomicUsize::new(0));
+    thread::Builder::new().name("ipc".into()).stack_size(128 * 1024).spawn(move || {
         for conn in listener.incoming() {
             let Ok(conn) = conn else { continue };
-            if !conn.peer_addr().is_ok_and(|a| a.ip().is_loopback()) {
+            let Ok(peer) = conn.peer_addr() else { continue };
+            if !peer.ip().is_loopback() || active.load(Ordering::Acquire) >= MAX_CONNS {
                 continue;
             }
-            if let Err(e) = dw_ipc::serve(conn, |r| engine.handle(r)) {
-                log::debug!("ipc connection: {e:#}");
+            if !crate::peer::allowed(peer, server) {
+                log::debug!("ipc: refused connection from {peer}");
+                continue;
+            }
+            active.fetch_add(1, Ordering::AcqRel);
+            let (engine, slot) = (engine.clone(), active.clone());
+            let spawned = thread::Builder::new().name("ipc-conn".into()).stack_size(256 * 1024).spawn(move || {
+                if let Err(e) = dw_ipc::serve(conn, |r| engine.handle(r)) {
+                    log::debug!("ipc connection: {e:#}");
+                }
+                slot.fetch_sub(1, Ordering::AcqRel);
+            });
+            if spawned.is_err() {
+                active.fetch_sub(1, Ordering::AcqRel);
             }
         }
     })?;
